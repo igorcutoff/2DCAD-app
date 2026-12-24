@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="2DCAD">
+<title>2DCAD — Part1</title>
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three.module.js",
+  "three-mesh-bvh": "./vendor/three-mesh-bvh.js",
+  "three-bvh-csg": "./vendor/three-bvh-csg.js"
+} }
+</script>
+</head>
+<body>
+<div id="app">
+  <header id="titlebar">
+    <div id="brand"><span class="brand-mark"></span><span class="brand-text">2DCAD</span></div>
+    <nav id="menubar"></nav>
+    <div id="quickbar"></div>
+    <div id="doctitle">Part1</div>
+    <div id="searchbox"><span class="sb-icon"></span><input id="cmdsearch" placeholder="Search Commands" autocomplete="off"><div id="searchresults" class="hidden"></div></div>
+    <div id="titleicons"></div>
+  </header>
+  <section id="commandmanager"><div id="cm-body"></div><button id="cm-collapse" title="Collapse CommandManager">︿</button></section>
+  <div id="cm-tabs"></div>
+  <main id="workarea">
+    <aside id="leftpane">
+      <div id="lp-tabs"></div>
+      <div id="lp-content">
+        <div id="fm-view">
+          <div id="fm-filter"><span class="filter-ico"></span><input id="treefilter" placeholder=""></div>
+          <div id="tree" tabindex="0"></div>
+        </div>
+        <div id="pm-view" class="hidden"></div>
+      </div>
+    </aside>
+    <div id="splitter"></div>
+    <section id="viewport">
+      <div id="vp-breadcrumb"></div>
+      <div id="headsup"></div>
+      <canvas id="gl"></canvas>
+      <canvas id="overlay"></canvas>
+      <div id="confirm-corner"></div>
+      <div id="viewname">*Trimetric</div>
+      <div id="vp-message" class="hidden"></div>
+      <div id="dim-editor" class="hidden"></div>
+      <div id="tooltip" class="hidden"></div>
+      <div id="ctxbar" class="hidden"></div>
+    </section>
+    <aside id="taskpane"></aside>
+  </main>
+  <footer id="statusbar"><span id="sb-left">2DCAD 2026</span><span id="sb-coords"></span><span id="sb-state">Editing Part</span><span id="sb-units">MMGS ▴</span></footer>
+</div>
+<div id="menus"></div>
+<div id="modal-root"></div>
+<input type="file" id="fileinput" accept=".2dcad,.2dasm,.json,.step,.stp,.dxf" class="hidden">
+<input type="file" id="asminput" accept=".2dcad,.json,.step,.stp" multiple class="hidden">
+<input type="file" id="stepinput" accept=".step,.stp" class="hidden">
+<input type="file" id="dxfinput" accept=".dxf" class="hidden">
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

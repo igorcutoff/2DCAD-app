@@ -1,0 +1,479 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; font: 12px "Segoe UI", Tahoma, Arial, sans-serif; color: #1b1b1b; background: #fff; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; } /* Safari needs the prefix: without it a long press selects the words on screen; boxes must stay editable */
+.hidden { display: none !important; }
+.ico { display: inline-block; vertical-align: middle; flex: none; }
+button { font: inherit; }
+input, select { font: inherit; }
+#app { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 40px auto 22px 1fr 22px; height: 100vh; } /* never wider than the screen, so the OK corner stays visible on a tablet */
+
+/* ---------- title bar ---------- */
+#titlebar { display: flex; align-items: center; gap: 6px; padding: 0 8px; border-bottom: 1px solid #e3e3e3; background: #fff; position: relative; }
+#brand { display: flex; align-items: center; gap: 5px; margin-right: 18px; }
+.brand-mark { width: 20px; height: 20px; border-radius: 4px; flex: none; background: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22%3E%3Crect width=%22100%22 height=%22100%22 fill=%22%234a8fd8%22/%3E%3Cpath d=%22M26 74V40H50A22 22 0 0 1 74 62V74Z%22 fill=%22none%22 stroke=%22%23ffffff%22 stroke-width=%225%22/%3E%3Cpath d=%22M26 28H74M26 23V33M74 23V33%22 fill=%22none%22 stroke=%22%232b3442%22 stroke-width=%223.5%22/%3E%3Ccircle cx=%2226%22 cy=%2274%22 r=%225%22 fill=%22%232b3442%22 stroke=%22%23ffffff%22 stroke-width=%222.5%22/%3E%3Ccircle cx=%2274%22 cy=%2274%22 r=%225%22 fill=%22%232b3442%22 stroke=%22%23ffffff%22 stroke-width=%222.5%22/%3E%3Ccircle cx=%2226%22 cy=%2240%22 r=%225%22 fill=%22%232b3442%22 stroke=%22%23ffffff%22 stroke-width=%222.5%22/%3E%3C/svg%3E") center / cover no-repeat; } /* the app icon (icon-designs/svg/appIcon.svg, approved 12 December 2026) */
+.brand-text { display: inline-block; height: 16px; aspect-ratio: 402.2 / 75.0; font-size: 0; color: transparent; overflow: hidden; background: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%225.9 0.0 402.2 75.0%22%3E%3Cpath d=%22M69.3 63.6 72.60000000000001 72.5H8.4V60.7Q8.4 56.2 10.15 52.2Q11.9 48.2 14.899999999999999 45.2Q17.9 42.2 21.9 40.45Q25.900000000000002 38.699999999999996 30.5 38.699999999999996H49.900000000000006Q52.7 38.699999999999996 55.2 37.599999999999994Q57.7 36.5 59.550000000000004 34.65Q61.400000000000006 32.8 62.5 30.299999999999997Q63.6 27.799999999999997 63.6 25.0Q63.6 22.199999999999996 62.5 19.699999999999996Q61.400000000000006 17.199999999999996 59.550000000000004 15.349999999999998Q57.7 13.5 55.2 12.399999999999999Q52.7 11.299999999999997 49.900000000000006 11.299999999999997H11.200000000000001L14.600000000000001 2.5H49.900000000000006Q54.6 2.5 58.650000000000006 4.25Q62.7 6.0 65.80000000000001 9.099999999999998Q68.9 12.199999999999996 70.65 16.249999999999996Q72.4 20.299999999999997 72.4 25.0Q72.4 29.599999999999994 70.65 33.699999999999996Q68.9 37.8 65.80000000000001 40.9Q62.7 44.0 58.650000000000006 45.75Q54.6 47.5 49.900000000000006 47.5H30.5Q27.8 47.5 25.35 48.55Q22.900000000000002 49.599999999999994 21.1 51.4Q19.3 53.2 18.25 55.6Q17.200000000000003 58.0 17.200000000000003 60.7V63.6ZM121.4 2.5Q128.3 2.5 134.4 5.149999999999999Q140.5 7.799999999999997 145.05 12.349999999999998Q149.60000000000002 16.9 152.25 22.999999999999996Q154.9 29.099999999999994 154.9 36.1V38.9Q154.9 45.9 152.25 52.0Q149.60000000000002 58.1 145.05 62.650000000000006Q140.5 67.2 134.4 69.85Q128.3 72.5 121.4 72.5H92.80000000000001Q89.30000000000001 72.5 86.85000000000001 70.05Q84.4 67.6 84.4 64.1V30.5H93.30000000000001V61.6Q93.30000000000001 62.4 93.9 63.0Q94.5 63.6 95.30000000000001 63.6H121.4Q126.5 63.6 131.0 61.650000000000006Q135.5 59.7 138.85 56.35Q142.2 53.0 144.15 48.5Q146.10000000000002 44.0 146.10000000000002 38.9V36.1Q146.10000000000002 31.0 144.15 26.45Q142.2 21.9 138.85 18.549999999999997Q135.5 15.199999999999996 131.0 13.249999999999996Q126.5 11.299999999999997 121.4 11.299999999999997H84.5L87.8 2.5Z%22 fill=%22%232b3442%22 stroke=%22%232b3442%22 stroke-width=%222.4%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M238.0 63.6 241.3 72.5H206.3Q199.4 72.5 193.25 69.85Q187.1 67.2 182.55 62.650000000000006Q178.0 58.1 175.35000000000002 51.95Q172.70000000000002 45.8 172.70000000000002 38.9V36.1Q172.70000000000002 29.199999999999996 175.35000000000002 23.049999999999997Q178.0 16.9 182.55 12.349999999999998Q187.1 7.799999999999997 193.25 5.149999999999999Q199.4 2.5 206.3 2.5H241.3L238.0 11.399999999999999H206.3Q201.20000000000002 11.399999999999999 196.70000000000002 13.349999999999998Q192.20000000000002 15.299999999999997 188.85000000000002 18.65Q185.5 22.0 183.55 26.5Q181.6 31.0 181.6 36.1V38.9Q181.6 44.0 183.55 48.5Q185.5 53.0 188.85000000000002 56.35Q192.20000000000002 59.7 196.70000000000002 61.650000000000006Q201.20000000000002 63.6 206.3 63.6ZM322.7 2.5V58.3Q322.7 61.2 321.6 63.800000000000004Q320.5 66.4 318.6 68.35Q316.7 70.3 314.1 71.4Q311.5 72.5 308.6 72.5H281.2L284.5 63.6H308.6Q310.8 63.6 312.35 62.1Q313.9 60.6 313.9 58.3V11.299999999999997H302.8Q297.7 11.299999999999997 293.29999999999995 13.749999999999996Q288.9 16.199999999999996 286.3 20.599999999999994L254.1 72.5H243.7L278.7 15.899999999999999Q282.6 9.599999999999994 288.95000000000005 6.049999999999997Q295.3 2.5 302.8 2.5ZM372.09999999999997 2.5Q379.0 2.5 385.1 5.149999999999999Q391.2 7.799999999999997 395.75 12.349999999999998Q400.29999999999995 16.9 402.94999999999993 22.999999999999996Q405.59999999999997 29.099999999999994 405.59999999999997 36.1V38.9Q405.59999999999997 45.9 402.94999999999993 52.0Q400.29999999999995 58.1 395.75 62.650000000000006Q391.2 67.2 385.1 69.85Q379.0 72.5 372.09999999999997 72.5H343.5Q340.0 72.5 337.54999999999995 70.05Q335.09999999999997 67.6 335.09999999999997 64.1V30.5H344.0V61.6Q344.0 62.4 344.6 63.0Q345.2 63.6 346.0 63.6H372.09999999999997Q377.2 63.6 381.7 61.650000000000006Q386.2 59.7 389.54999999999995 56.35Q392.9 53.0 394.84999999999997 48.5Q396.79999999999995 44.0 396.79999999999995 38.9V36.1Q396.79999999999995 31.0 394.84999999999997 26.45Q392.9 21.9 389.54999999999995 18.549999999999997Q386.2 15.199999999999996 381.7 13.249999999999996Q377.2 11.299999999999997 372.09999999999997 11.299999999999997H335.2L338.5 2.5Z%22 fill=%22%234a8fd8%22/%3E%3C/svg%3E") no-repeat center / contain; } /* "2DCAD" in the logo lettering (Fantom Fusion, as outlines): the 2D and CAD paths of icon-designs/drafts/logo/logo-3-blue.svg, navy 2D and blue CAD, without the year; kept in icon-designs/drafts/logo/logo-titlebar-text.svg. Caps 16 px beside the 20 px icon. The span keeps its text for screen readers. Was blue bold italic 23.1 px text. */
+#menubar { display: flex; }
+#menubar .mi { padding: 4px 8px; cursor: default; border: 1px solid transparent; }
+#menubar .mi:hover, #menubar .mi.open { background: #e5f1fb; border-color: #cce4f7; }
+#quickbar { display: flex; align-items: center; margin-left: 14px; gap: 1px; }
+.qb { display: flex; align-items: center; padding: 3px 3px; border: 1px solid transparent; border-radius: 2px; cursor: default; }
+.qb:hover { background: #e5f1fb; border-color: #cce4f7; }
+.qb .dd { width: 8px; height: 10px; margin-left: 1px; opacity: .8; }
+.qb.disabled { opacity: .35; pointer-events: none; }
+.qb.active { background: #cce4f7; border-color: #99c9ef; }
+#doctitle { flex: 1; text-align: center; font-size: 12px; color: #333; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#searchbox { display: flex; align-items: center; border: 1px solid #bdbdbd; height: 22px; flex: 0 1 196px; min-width: 0; box-sizing: border-box; padding: 0 4px; position: relative; }
+#searchbox input { border: 0; outline: none; flex: 1; width: 100%; font-size: 11.5px; }
+.sb-icon { width: 12px; height: 12px; margin-right: 4px; background: #333; clip-path: polygon(0 0, 100% 50%, 0 100%); transform: scale(.6); }
+#searchresults { position: absolute; top: 22px; left: -1px; right: -1px; background: #fff; border: 1px solid #a0a0a0; box-shadow: 0 3px 8px rgba(0, 0, 0, .2); z-index: 50; max-height: 360px; overflow: auto; }
+#searchresults .sr { display: flex; align-items: center; gap: 6px; padding: 3px 6px; }
+#searchresults .sr:hover, #searchresults .sr.hl { background: #e5f1fb; }
+#searchresults .sr small { color: #777; margin-left: auto; }
+#titleicons { display: flex; flex: none; gap: 8px; margin-left: 10px; }
+@media (max-width: 960px) { /* a tablet held upright: the full screen button must stay on screen */
+  #searchbox, #doctitle, .brand-text { display: none; } #brand { margin-right: 4px; } #menubar .mi { padding: 4px 5px; } #quickbar { margin-left: 2px; } #titleicons { margin-left: auto; position: absolute; right: 6px; top: 0; bottom: 0; align-items: center; background: #fff; }
+}
+#fullscreen-btn { display: flex; align-items: center; justify-content: center; padding: 3px; border: 1px solid transparent; border-radius: 3px; background: none; cursor: pointer; }
+html.fs-ipad #app { height: calc(100vh - 54px); margin-top: 54px; } /* room for the X button and top bar the iPad draws in full screen */
+#fullscreen-btn:hover { background: #e5f1fb; border-color: #7eb4ea; }
+@media (pointer: coarse) { #fullscreen-btn { min-width: 36px; min-height: 36px; } }
+
+/* ---------- CommandManager ---------- */
+#commandmanager { position: relative; background: #fff; border-bottom: 1px solid #d6d6d6; min-height: 82px; }
+#commandmanager.collapsed #cm-body { display: none; }
+#commandmanager.collapsed { min-height: 0; height: 4px; }
+#cm-body { display: flex; align-items: stretch; padding: 3px 6px 2px; height: 80px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+#cm-body::-webkit-scrollbar { display: none; }
+#cm-collapse { position: absolute; right: 6px; bottom: 2px; border: 0; background: none; font-size: 11px; color: #444; cursor: default; padding: 0 4px; }
+.cm-group { display: flex; align-items: stretch; padding: 0 3px; border-right: 1px solid #e1e1e1; }
+.cm-big { display: flex; flex-direction: column; align-items: center; width: auto; min-width: 46px; max-width: 74px; padding: 2px 3px 0; border: 1px solid transparent; border-radius: 2px; cursor: default; text-align: center; line-height: 12.5px; font-size: 11.5px; position: relative; }
+.cm-big .ico { margin-bottom: 2px; }
+.cm-big .lbl { white-space: normal; }
+.cm-big .dd { position: absolute; bottom: -2px; left: 50%; transform: translateX(-50%); width: 14px; height: 8px; display: flex; align-items: center; justify-content: center; }
+.cm-col { display: flex; flex-direction: column; justify-content: flex-start; padding-top: 1px; }
+.cm-small { display: flex; align-items: center; height: 25px; padding: 0 3px 0 2px; border: 1px solid transparent; border-radius: 2px; cursor: default; white-space: nowrap; position: relative; }
+.cm-small .lbl { margin-left: 4px; font-size: 11.5px; }
+.cm-small .dd { width: 11px; height: 20px; display: flex; align-items: center; justify-content: center; margin-left: 1px; }
+.cm-big:hover, .cm-small:hover { background: #e5f1fb; border-color: #cce4f7; }
+.cm-big .dd:hover, .cm-small .dd:hover { background: #cce4f7; }
+.cm-big.active, .cm-small.active { background: #cce4f7; border-color: #7eb4ea; }
+.cm-small.rel-no { opacity: .4; }
+.cm-big.disabled, .cm-small.disabled { opacity: .38; pointer-events: none; }
+.cm-big.disabled { filter: grayscale(1); }
+.cm-small.disabled { filter: grayscale(1); }
+.caret { width: 0; height: 0; border-left: 3px solid transparent; border-right: 3px solid transparent; border-top: 3px solid #333; }
+#cm-tabs { display: flex; align-items: flex-end; background: #f0f0f0; border-bottom: 1px solid #c9c9c9; padding-left: 4px; height: 22px; }
+.cm-tab { padding: 2px 8px 3px; margin-right: 1px; border: 1px solid transparent; border-bottom: 0; font-size: 12px; cursor: default; color: #222; }
+.cm-tab:hover { background: #e5f1fb; }
+.cm-tab.active { background: #fff; border-color: #c9c9c9; position: relative; top: 1px; font-weight: 600; }
+.cm-tab.disabled { color: #999; }
+
+/* ---------- work area ---------- */
+#workarea { display: flex; min-height: 0; position: relative; }
+#leftpane { width: 232px; min-width: 150px; display: flex; flex-direction: column; background: #fff; border-right: 1px solid #c8c8c8; }
+#lp-tabs { display: flex; align-items: center; gap: 0; border-bottom: 1px solid #c8c8c8; padding: 4px 4px 0 6px; height: 30px; background: #fff; }
+.lp-tab { width: 39px; height: 26px; display: flex; align-items: center; justify-content: center; border: 1px solid transparent; border-bottom: 0; cursor: default; }
+.lp-tab.active { border-color: #c8c8c8; background: #fff; position: relative; top: 1px; }
+.lp-tab:hover { background: #e5f1fb; }
+#lp-content { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#fm-view { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+#fm-filter { display: flex; align-items: center; margin: 3px 4px; border: 1px solid #ddd; height: 22px; padding: 0 3px; }
+#fm-filter input { border: 0; outline: none; flex: 1; width: 100%; }
+#tree { flex: 1; overflow: auto; padding: 1px 0 20px 2px; outline: none; }
+.tn { display: flex; align-items: center; height: 22px; white-space: nowrap; padding-right: 6px; cursor: default; position: relative; }
+.tn .tw { width: 14px; height: 14px; display: inline-flex; align-items: center; justify-content: center; font-size: 8px; color: #555; flex: none; }
+.tn .tw.open { transform: rotate(90deg); }
+.tn .ico { margin: 0 4px 0 1px; }
+.tn .chip { flex: none; width: 10px; height: 10px; margin: 0 4px 0 -1px; border: 1px solid rgba(0, 0, 0, .45); border-radius: 2px; } /* the colour from Appearances */
+.tn .nm { padding: 1px 2px; border: 1px solid transparent; }
+.tn:hover .nm { background: #e5f1fb; }
+.tn.sel .nm { background: #cce4f7; border-color: #99c9ef; }
+.tn.suppressed { color: #999; }
+.tn.suppressed .ico { opacity: .45; filter: grayscale(1); }
+.tn.error .nm { color: #c00; }
+.tn.rolled { color: #aaa; }
+.tn.rolled .ico { opacity: .4; }
+.tn .badge { font-size: 10px; margin-left: 2px; color: #555; }
+.tn input.rename { font: inherit; padding: 0 2px; border: 1px solid #3c7fd6; outline: none; width: 130px; }
+#tree { position: relative; }
+.dropline { position: absolute; left: 8px; right: 4px; height: 2px; background: #1a5fc0; pointer-events: none; z-index: 2; }
+.tn.dragging { opacity: .55; }
+.rollbar { height: 6px; margin: 1px 4px 1px 8px; cursor: ns-resize; position: relative; }
+.rollbar::after { content: ""; position: absolute; left: 0; right: 0; top: 2px; height: 2px; background: #2a7de1; }
+.rollbar:hover::after, .rollbar.drag::after { background: #0a5bc4; height: 3px; }
+.rollbar.ghost::after { background: #7fb2ef; }
+.freezebar { height: 8px; margin: 1px 4px 1px 8px; cursor: ns-resize; position: relative; }
+.freezebar::after { content: ""; position: absolute; left: 0; right: 0; top: 2px; height: 3px; background: #9aa4b0; border-top: 1px solid #6b7582; }
+.freezebar:hover::after, .freezebar.drag::after { background: #6b7582; }
+.tn.frozen .nm { color: #5d6977; }
+.tn.frozen .nm::after { content: ""; display: inline-block; width: 9px; height: 10px; margin-left: 5px; vertical-align: -1px; background: no-repeat center/9px 10px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 10'%3E%3Cpath d='M2.2 4.5V3a2.3 2.3 0 0 1 4.6 0v1.5' fill='none' stroke='%235d6977' stroke-width='1.2'/%3E%3Crect x='.5' y='4.5' width='8' height='5.2' rx='1' fill='%235d6977'/%3E%3C/svg%3E"); }
+#splitter { width: 4px; cursor: ew-resize; background: #f2f2f2; border-right: 1px solid #ddd; }
+#viewport { flex: 1; position: relative; overflow: hidden; background: linear-gradient(to bottom, #ffffff 0%, #f1f4f8 40%, #d6deea 100%); }
+#gl, #overlay { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+#overlay { pointer-events: none; }
+#vp-breadcrumb { position: absolute; left: 8px; top: 6px; z-index: 5; display: flex; align-items: center; gap: 4px; font-size: 11.5px; }
+#headsup { position: absolute; left: 50%; top: 4px; transform: translateX(-50%); display: flex; align-items: center; gap: 0; z-index: 6; }
+.hu { display: flex; align-items: center; padding: 2px; border: 1px solid transparent; border-radius: 2px; cursor: default; }
+.hu:hover { background: rgba(229, 241, 251, .9); border-color: #cce4f7; }
+.hu.active { background: #cce4f7; border-color: #7eb4ea; }
+.hu .dd { width: 8px; display: flex; justify-content: center; }
+.hu-sep { width: 1px; height: 18px; background: #c6cbd3; margin: 0 4px; }
+#confirm-corner { position: absolute; right: 14px; top: 26px; display: flex; flex-direction: column; gap: 4px; z-index: 6; }
+#confirm-corner .cc { width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 3px; cursor: default; opacity: .75; }
+#confirm-corner .cc:hover { opacity: 1; background: rgba(255, 255, 255, .7); }
+#viewname { position: absolute; left: 10px; bottom: 4px; font-weight: 600; font-size: 12px; z-index: 5; pointer-events: none; }
+#vp-message { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); background: #fffbd6; border: 1px solid #d8c96a; padding: 4px 10px; z-index: 7; max-width: 60%; }
+#tooltip { position: fixed; background: #fffff0; border: 1px solid #767676; padding: 4px 6px; font-size: 11.5px; z-index: 200; max-width: 280px; box-shadow: 1px 2px 4px rgba(0, 0, 0, .2); pointer-events: none; }
+#tooltip b { display: block; margin-bottom: 2px; }
+#taskpane { width: 28px; border-left: 1px solid #c8c8c8; background: #fafafa; display: flex; flex-direction: column; align-items: center; padding-top: 34px; gap: 3px; }
+#taskpane .tp { width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border: 1px solid transparent; }
+#taskpane .tp:hover { background: #e5f1fb; border-color: #cce4f7; }
+#statusbar { display: flex; align-items: center; gap: 20px; background: #f0f0f0; border-top: 1px solid #c9c9c9; padding: 0 8px; font-size: 11.5px; }
+#sb-coords { margin-left: auto; min-width: 260px; text-align: right; }
+#sb-state { min-width: 110px; text-align: right; }
+#sb-state.needs { color: #a35a00; font-weight: 600; } .qb.needs { background: #fff1c7; border-color: #e8b64c; }
+#sb-state.under { color: #1b45c9; } #sb-state.full { color: #111; } #sb-state.over { color: #c41818; }
+#sb-units { min-width: 60px; }
+
+/* ---------- PropertyManager ---------- */
+#pm-view { flex: 1; overflow: auto; background: #fff; }
+.pm-head { display: flex; align-items: center; padding: 6px 6px 2px 8px; gap: 5px; }
+.pm-head .t { font-weight: 700; font-size: 12px; flex: 1; }
+.pm-btns { display: flex; gap: 6px; padding: 2px 8px 8px; }
+.pm-btn { width: 24px; height: 22px; display: flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 2px; cursor: default; }
+.pm-btn:hover { background: #e5f1fb; border-color: #cce4f7; }
+.pm-btn.disabled { opacity: .35; pointer-events: none; }
+.pm-msg { margin: 0 6px 6px; background: #fff9d9; border: 1px solid #ead98a; padding: 5px 7px; font-size: 11.5px; line-height: 1.35; }
+.pm-msg.err { background: #fde6e4; border-color: #e3a49c; }
+.pm-tabs { display: flex; margin: 0 6px 6px; border-bottom: 1px solid #ccc; }
+.pm-tab { padding: 3px 10px; border: 1px solid transparent; border-bottom: 0; cursor: default; }
+.pm-tab.active { border-color: #ccc; background: #fff; position: relative; top: 1px; font-weight: 600; }
+.pm-group { border-top: 1px solid #d4d4d4; margin: 0 4px; }
+.pm-gh { display: flex; align-items: center; height: 26px; padding: 0 4px; font-weight: 600; font-size: 11.5px; cursor: default; }
+.pm-gh input { margin: 0 6px 0 0; }
+.pm-gh .gt { flex: 1; }
+.pm-gh .gc { font-size: 10px; color: #444; width: 14px; text-align: center; transform: rotate(0deg); }
+.pm-gh.collapsed .gc { transform: rotate(180deg); }
+.pm-gb { padding: 2px 4px 8px 6px; }
+.pm-gb.collapsed { display: none; }
+.pm-row { display: flex; align-items: center; margin: 3px 0; min-height: 24px; gap: 4px; }
+.pm-row > .ico, .pm-row > .pm-iconbtn { flex: none; width: 24px; }
+.pm-iconbtn { height: 22px; display: flex; align-items: center; justify-content: center; border: 1px solid #b9b9b9; border-radius: 2px; background: #fbfbfb; cursor: default; }
+.pm-iconbtn:hover { background: #e5f1fb; }
+.pm-iconbtn.on { background: #cce4f7; border-color: #7eb4ea; }
+.pm-row .pm-label { font-size: 11.5px; }
+.pm-row select { flex: 1; height: 22px; border: 1px solid #b9b9b9; background: #fff; min-width: 0; }
+.pm-num { flex: 1; display: flex; border: 1px solid #b9b9b9; height: 22px; min-width: 0; }
+.pm-num input { flex: 1; min-width: 0; border: 0; outline: none; padding: 0 3px; }
+.pm-num input.bad { background: #fde6e4; }
+.pm-num .spin { width: 14px; display: flex; flex-direction: column; border-left: 1px solid #ddd; }
+.pm-num .spin span { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 7px; cursor: default; color: #333; }
+.pm-num .spin span:hover { background: #e5f1fb; }
+.pm-check { display: flex; align-items: center; gap: 5px; margin: 4px 0 4px 26px; font-size: 11.5px; }
+.pm-check.noindent { margin-left: 2px; }
+.pm-radio { display: flex; align-items: center; gap: 5px; margin: 3px 0 3px 26px; font-size: 11.5px; }
+.pm-sel { flex: 1; min-height: 40px; max-height: 96px; overflow: auto; border: 1px solid #b9b9b9; background: #fff; position: relative; font-size: 11.5px; padding: 1px 0 1px 7px; }
+.pm-sel::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: #c9d3df; }
+.pm-sel.active { border-color: #3c7fd6; background: #eef6ff; }
+.pm-sel.active::before { background: #2f7de1; }
+.pm-sel.c2::before { background: #d76ec4; } .pm-sel.c2.active { background: #fdf0fb; border-color: #c94db5; }
+.pm-sel.c3::before { background: #63b35b; } .pm-sel.c3.active { background: #effaee; border-color: #4f9e47; }
+.pm-sel .it { padding: 1px 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pm-sel .it:hover { background: #e5f1fb; }
+.pm-sel .it.hl { background: #cce4f7; }
+.pm-text { flex: 1; height: 22px; border: 1px solid #b9b9b9; padding: 0 3px; min-width: 0; }
+.pm-textarea { flex: 1; height: 60px; border: 1px solid #b9b9b9; padding: 2px 3px; resize: vertical; }
+.pm-info { font-size: 11.5px; color: #333; margin: 3px 0 3px 2px; line-height: 1.35; }
+.pm-list { border: 1px solid #b9b9b9; flex: 1; max-height: 160px; overflow: auto; }
+.pm-list .li { display: flex; align-items: center; gap: 4px; padding: 1px 4px; }
+.pm-list .li:hover { background: #e5f1fb; }
+.pm-list .li.sel { background: #cce4f7; }
+.pm-relbtns { display: flex; flex-wrap: wrap; gap: 2px; }
+.pm-relbtn { display: flex; align-items: center; gap: 5px; width: 100%; padding: 2px 4px; border: 1px solid transparent; cursor: default; }
+.pm-relbtn:hover { background: #e5f1fb; border-color: #cce4f7; }
+.pm-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.pm-table td, .pm-table th { border: 1px solid #ccc; padding: 1px 3px; }
+.pm-table input { width: 100%; border: 0; outline: none; }
+.pm-button { padding: 2px 10px; border: 1px solid #adadad; background: #e1e1e1; cursor: default; }
+.pm-button:hover { background: #e5f1fb; border-color: #0078d7; }
+.relglyph { display: inline-flex; width: 16px; height: 16px; align-items: center; justify-content: center; background: #e7f3dc; border: 1px solid #5c9f3a; color: #2f6e1a; font: bold 10px Arial; }
+
+/* ---------- menus ---------- */
+.menu { position: fixed; background: #f2f2f2; border: 1px solid #cccccc; box-shadow: 2px 3px 6px rgba(0, 0, 0, .22); padding: 2px 0; z-index: 300; min-width: 180px; }
+.menu .mitem { display: flex; align-items: center; height: 24px; padding: 0 22px 0 4px; white-space: nowrap; cursor: default; position: relative; }
+.menu .mitem .mico { width: 26px; display: flex; justify-content: center; }
+.menu .mitem .kb { margin-left: auto; padding-left: 26px; color: #555; }
+.menu .mitem.sub::after { content: "▸"; position: absolute; right: 6px; font-size: 10px; }
+.menu .mitem:hover:not(.disabled) { background: #91c9f7; }
+.menu .mitem.disabled { color: #a0a0a0; }
+.menu .mitem.checked .mico::before { content: "✓"; }
+.menu .msep { height: 1px; background: #d7d7d7; margin: 3px 2px 3px 30px; }
+.flyout { position: fixed; background: #fff; border: 1px solid #b0b0b0; box-shadow: 2px 3px 6px rgba(0, 0, 0, .2); z-index: 300; padding: 2px 0; }
+.flyout .fitem { display: flex; align-items: center; gap: 6px; padding: 3px 14px 3px 6px; cursor: default; white-space: nowrap; }
+.flyout .fitem:hover { background: #e5f1fb; }
+.flyout .fitem.disabled { opacity: .4; pointer-events: none; }
+.ctx-toolbar { position: fixed; display: flex; gap: 1px; background: rgba(255, 255, 255, .95); border: 1px solid #b0b0b0; padding: 2px; z-index: 299; box-shadow: 1px 2px 5px rgba(0, 0, 0, .2); }
+.ctx-toolbar .hu { padding: 2px; }
+
+/* ---------- dialogs ---------- */
+.modal-back { position: fixed; inset: 0; z-index: 400; }
+.modal-back.dim { background: rgba(0, 0, 0, .08); }
+.dlg { position: fixed; background: #fff; border: 1px solid #7a7a7a; box-shadow: 0 6px 20px rgba(0, 0, 0, .28); z-index: 401; min-width: 280px; }
+.dlg-title { background: #fff; padding: 6px 8px; display: flex; align-items: center; gap: 6px; border-bottom: 1px solid #e0e0e0; cursor: move; }
+.dlg-title .x { margin-left: auto; padding: 0 6px; cursor: default; }
+.dlg-title .x:hover { background: #e81123; color: #fff; }
+.dlg-body { padding: 10px 12px; line-height: 1.45; }
+.dlg-btns { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 12px 12px; }
+.dlg-btns button { min-width: 74px; height: 23px; border: 1px solid #adadad; background: #e1e1e1; color: #222; border-radius: 2px; -webkit-appearance: none; appearance: none; } /* iPadOS would draw its own button: blue text */
+@media (hover: hover) { .dlg-btns button:hover { background: #e5f1fb; border-color: #0078d7; } } /* a finger leaves hover stuck on, so touch screens get none */
+.dlg-btns button.def { border-color: #0078d7; }
+/* Appearances window: drawn the same on the Mac and the iPad (iPadOS would draw its own colour well and buttons) */
+.ap-btn { height: 24px; padding: 0 12px; border: 1px solid #c4c4c4; border-radius: 6px; background: #f2f2f2; color: #222; -webkit-appearance: none; appearance: none; }
+.ap-btn:active { background: #dcdcdc; }
+.ap-pick { width: 44px; height: 24px; padding: 0; border: 1px solid #b0b0b0; border-radius: 12px; background: none; vertical-align: middle; -webkit-appearance: none; appearance: none; cursor: default; overflow: hidden; }
+.ap-pick:focus { outline: none; } /* the window gives it focus on opening; the ring looked like a selection */
+.ap-pick::-webkit-color-swatch-wrapper { padding: 0; }
+.ap-pick::-webkit-color-swatch { border: none; border-radius: 11px; }
+.ap-code { height: 24px; padding: 0 6px; border: 1px solid #b9b9b9; border-radius: 4px; background: #fff; color: #222; -webkit-appearance: none; appearance: none; }
+.ap-msg { color: #c04040; margin-top: 6px; }
+.ap-msg:empty { display: none; }
+@media (pointer: coarse) { .ap-btn, .ap-pick, .ap-code { height: 34px; } .ap-pick { border-radius: 17px; } .ap-pick::-webkit-color-swatch { border-radius: 16px; } }
+/* modify (dimension) box */
+.modify { position: fixed; z-index: 402; background: #f7f7f7; border: 1px solid #8a8a8a; box-shadow: 1px 3px 8px rgba(0, 0, 0, .25); width: 170px; }
+.modify .mt { padding: 3px 6px; font-size: 11.5px; background: #fff; border-bottom: 1px solid #ddd; display: flex; }
+.modify .mt .x { margin-left: auto; cursor: default; }
+.modify .mrow { display: flex; padding: 4px 4px 2px; gap: 3px; align-items: center; }
+.modify .mres { padding: 0 6px 2px; font-size: 11px; color: #245a14; min-height: 0; }
+.modify .mres:empty { display: none; }
+.modify .mres.bad { color: #b3261e; }
+.modify .mrow input { flex: 1; min-width: 0; height: 22px; border: 1px solid #7a7a7a; padding: 0 3px; }
+.modify .mbtns { display: flex; gap: 2px; padding: 2px 4px 5px; }
+.modify .mbtns span { width: 22px; height: 20px; display: flex; align-items: center; justify-content: center; border: 1px solid transparent; }
+.modify .mbtns span:hover { background: #e5f1fb; border-color: #cce4f7; }
+.orient-dlg .grid { display: grid; grid-template-columns: repeat(4, 30px); gap: 3px; margin-bottom: 6px; }
+.orient-dlg .grid span, .orient-dlg .lst div { cursor: default; }
+.orient-dlg .grid span { display: flex; align-items: center; justify-content: center; height: 28px; border: 1px solid transparent; }
+.orient-dlg .grid span:hover, .orient-dlg .lst div:hover { background: #e5f1fb; border-color: #cce4f7; }
+.orient-dlg .lst div { padding: 2px 6px; }
+.kbd { font-family: Consolas, monospace; background: #f3f3f3; border: 1px solid #ddd; padding: 0 3px; }
+/* Save As fallback / System Options - Export */
+.saveas .sa-row, .export-opts .sa-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.saveas .sa-row label, .export-opts .sa-row label { width: 90px; flex: none; }
+.saveas .sa-row input, .saveas .sa-row select, .export-opts .sa-row select { flex: 1; }
+.export-opts fieldset { border: 1px solid #c9c9c9; margin: 6px 0; padding: 4px 8px; }
+.export-opts legend { padding: 0 4px; }
+/* Touch screens (iPad, touch Windows): finger-sized targets. Mouse and Pencil-only devices keep the SOLIDWORKS density. */
+@media (pointer: coarse) {
+  .tn { height: 32px; }
+  .pm-sel { max-height: 170px; } .pm-sel .it { padding: 6px 4px; } /* finger-sized rows in selection boxes */
+  .tn .tw { width: 24px; height: 24px; font-size: 11px; }
+  .menu .mitem, .flyout .fitem { padding-top: 9px; padding-bottom: 9px; }
+  .pm-row { min-height: 36px; }
+  .pm-num input, .pm-row select, .pm-text { min-height: 30px; font-size: 14px; }
+  .pm-num { height: auto; min-height: 32px; }
+  .pm-num .spin { width: 26px; flex: none; }
+  .pm-num .spin span { min-height: 15px; font-size: 9px; }
+  .pm-btn, .hu, .qb { min-width: 34px; min-height: 34px; }
+  .pm-check input, .pm-radio input { width: 20px; height: 20px; }
+  .dlg-btns button { min-height: 36px; min-width: 88px; }
+}
+#gl, #overlay { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* DXF/DWG Clean-up window */
+.dxf-clean .dxf-tools { display: flex; gap: 3px; padding: 6px 10px 4px; border-bottom: 1px solid #ddd; }
+.dxf-clean .dxf-cv { display: block; background: #fff; touch-action: none; cursor: crosshair; }
+.dxf-clean .dxf-status { padding: 4px 10px; font-size: 11px; color: #444; border-top: 1px solid #ddd; }
+.dxf-imp { display: flex; gap: 12px; } .dxf-imp.narrow { flex-direction: column; }
+.dxf-imp .dxf-side { width: 220px; flex: none; display: flex; flex-direction: column; gap: 8px; } .dxf-imp.narrow .dxf-side { width: auto; }
+.dxf-imp .dxf-side > label:not(.dxf-c) { display: flex; flex-direction: column; gap: 3px; } .dxf-imp input[data-k="tol"] { width: 70px; }
+.dxf-imp .dxf-h { display: flex; justify-content: space-between; } .dxf-imp a { color: #1560c0; cursor: pointer; }
+.dxf-imp .dxf-layers { overflow: auto; border: 1px solid #ccc; padding: 4px 6px; min-height: 40px; max-height: calc(var(--dxf-h) - 190px); } .dxf-imp.narrow .dxf-layers { max-height: 90px; }
+.dxf-imp .dxf-c { display: block; padding: 2px 0; } .dxf-imp i { color: #777; font-style: normal; }
+.dxf-imp .dxf-main { flex: 1; min-width: 0; } .dxf-imp canvas { display: block; width: 100%; height: var(--dxf-h); border: 1px solid #ccc; box-sizing: border-box; touch-action: none; cursor: grab; }
+.dxf-imp .dxf-info { padding-top: 6px; line-height: 1.5; min-height: 4.5em; } .dxf-imp .dxf-warn { color: #b3261e; }
+.dxf-views { display: grid; grid-template-columns: 1fr 1fr; }
+
+/* assembly mode */
+.asm-mates { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin: 2px 0 6px; }
+.asm-mate { display: flex; align-items: center; gap: 4px; padding: 2px 3px; border: 1px solid transparent; border-radius: 2px; cursor: default; font-size: 11.5px; min-width: 0; overflow: hidden; }
+.asm-mate:hover { background: #e5f1fb; border-color: #cce4f7; }
+.asm-mate.on { background: #cce4f7; border-color: #7fb8e8; }
+.asm-mate.off { opacity: .35; pointer-events: none; }
+.asm-align { display: flex; align-items: center; gap: 4px; margin: 2px 0 4px; }
+.asm-new { display: flex; gap: 10px; }
+.asm-new .card { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px; border: 1px solid #ccc; border-radius: 3px; cursor: default; text-align: center; }
+.asm-new .card:hover { background: #eef6fd; }
+.asm-new .card.sel { background: #cce4f7; border-color: #7fb8e8; }
+.asm-new small { color: #555; line-height: 1.25; }
+@media (pointer: coarse) { .asm-mate { min-height: 36px; } .asm-align .pm-iconbtn { min-width: 36px; min-height: 36px; } }
+/* On-screen number pad for touch screens (src/ui/numpad.js) */
+#numpad { position: fixed; bottom: 34px; z-index: 298; width: 292px; background: rgba(245, 246, 248, .97); border: 1px solid #aeb4bd; border-radius: 6px; box-shadow: 1px 3px 10px rgba(0, 0, 0, .25); touch-action: none; -webkit-user-select: none; user-select: none; }
+.np-head { display: flex; justify-content: space-between; align-items: center; padding: 4px 6px 4px 10px; font-size: 12px; color: #555; }
+.np-x { width: 32px; height: 26px; display: flex; align-items: center; justify-content: center; }
+.np-keys { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 0 6px 6px; }
+.np-key { height: 44px; display: flex; align-items: center; justify-content: center; background: #fff; border: 1px solid #c9ced6; border-radius: 4px; font-size: 18px; }
+.np-key:active { background: #cce4f7; }
+.np-key.op { background: #eef2f7; }
+.np-key.ok { background: #2f7de1; border-color: #2466bb; color: #fff; font-size: 13px; }
+.cam-sim { display: flex; gap: 6px; align-items: center; padding: 2px 4px; }
+.cam-sim input[type=range] { flex: 1; min-width: 0; }
+
+/* on-screen keyboard for text boxes, touch screens only */
+#textpad { position: fixed; left: 0; right: 0; bottom: 0; z-index: 299; padding: 6px 6px 8px; background: rgba(220, 223, 229, .98); border-top: 1px solid #aeb4bd; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.tp-row { display: flex; justify-content: center; gap: 5px; margin-bottom: 5px; }
+.tp-row:last-child { margin-bottom: 0; }
+.tp-key { flex: 1 1 0; max-width: 92px; height: 44px; display: flex; align-items: center; justify-content: center; background: #fff; border: 1px solid #c3c8d0; border-radius: 6px; font-size: 18px; color: #111; }
+.tp-key:active { background: #cce4f7; }
+.tp-back, .tp-enter, .tp-shift, .tp-syms, .tp-abc, .tp-system, .tp-hide { background: #c9ced6; font-size: 14px; }
+.tp-enter { background: #2f7de1; border-color: #2466bb; color: #fff; }
+.tp-shift.on { background: #fff; }
+.tp-space { flex: 5 1 0; max-width: none; font-size: 14px; }
+.tp-target { outline: 2px solid #2f7de1; outline-offset: -1px; }
+#pad-caret { position: fixed; z-index: 1000000; width: 2px; margin-left: -1px; background: #1a5fd0; pointer-events: none; }
+#pad-caret.blink { animation: pad-blink 1.06s steps(1) .5s infinite; }
+@keyframes pad-blink { 50% { opacity: 0; } }
+#pad-hilite { position: fixed; z-index: 1000000; background: rgba(47, 125, 225, .28); border-radius: 2px; pointer-events: none; }
+#pad-caret.hidden, #pad-hilite.hidden { display: none; }
+.tp-shift.caps { background: #2f7de1; border-color: #2466bb; color: #fff; }
+
+/* document close button and the Welcome window */
+#doc-close { position: absolute; top: 6px; right: 8px; z-index: 8; touch-action: manipulation; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; font-size: 14px; color: #444; border-radius: 3px; cursor: default; }
+#doc-close:hover { background: #e24c3f; color: #fff; }
+#inplace-bar { position: absolute; top: 36px; right: 6px; z-index: 5; width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; border-radius: 4px; cursor: pointer; }
+#inplace-bar:hover { background: rgba(47,127,214,.14); }
+@media (pointer: coarse) { #inplace-bar { width: 50px; height: 50px; top: 44px; } }
+#blockedit-bar { position: absolute; top: 112px; right: 10px; z-index: 6; width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; border-radius: 4px; cursor: pointer; background: rgba(255,255,255,.6); } /* Exit Block: under the sketch's OK / Cancel corner */
+#blockedit-bar:hover { background: rgba(210,59,192,.16); }
+@media (pointer: coarse) { #blockedit-bar { width: 50px; height: 50px; top: 120px; } }
+.home-h { font-weight: 600; margin: 10px 0 6px; color: #333; }
+.home-h:first-child { margin-top: 0; }
+.home-row { display: flex; gap: 10px; }
+.home-top { margin-top: 4px; } .home-gap { flex: 1; min-width: 10px; } /* Part / Assembly / Open on the left, Restore pushed to the right edge */
+.home-new { width: 110px; height: 84px; display: flex; flex-direction: column; gap: 6px; align-items: center; justify-content: center; border: 1px solid #c9ced6; border-radius: 6px; background: #fff; cursor: default; }
+.home-new:hover, .home-card:hover, .home-doc:hover { background: #e5f1fb; border-color: #7ab3e6; }
+.home-open { display: flex; flex-wrap: wrap; gap: 6px; }
+.home-doc { display: flex; gap: 6px; align-items: center; padding: 5px 9px; border: 1px solid #c9ced6; border-radius: 4px; background: #fff; }
+.home-doc.on { border-color: #2f7de1; font-weight: 600; }
+.home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; max-height: 340px; overflow: auto; }
+.home-card { position: relative; border: 1px solid #c9ced6; border-radius: 6px; background: #fff; padding: 6px; cursor: default; }
+.home-thumb { height: 100px; display: flex; align-items: center; justify-content: center; background: #eef1f5; border-radius: 4px; overflow: hidden; }
+.home-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.home-name { display: flex; gap: 4px; align-items: center; margin-top: 5px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.home-when { font-size: 11px; color: #666; }
+.home-x { position: absolute; top: 3px; right: 5px; font-size: 12px; color: #666; display: none; padding: 2px 4px; }
+.home-card:hover .home-x { display: block; }
+.home-x:hover { color: #d23b2c; }
+.home-empty { color: #666; padding: 12px 0; }
+@media (pointer: coarse) { .home-x { display: block; font-size: 14px; } #doc-close { width: 34px; height: 34px; font-size: 18px; } }
+
+/* no document open: only the program itself, as in SOLIDWORKS */
+#no-doc-view { display: none; }
+.no-doc #no-doc-view { display: flex; position: absolute; inset: 0; z-index: 20; flex-direction: column; align-items: center; justify-content: center; background: linear-gradient(to bottom, #e3e3e3 0%, #f4f4f4 45%, #ffffff 100%); -webkit-user-select: none; user-select: none; }
+.no-doc #workarea { position: relative; }
+.no-doc #commandmanager, .no-doc #cm-tabs, .no-doc #doctitle, .no-doc #doc-close, .no-doc #sb-state, .no-doc #sb-coords { visibility: hidden; }
+.no-doc #commandmanager, .no-doc #cm-tabs { display: none; }
+.no-doc #app { grid-template-rows: 40px 1fr 22px; }
+.no-doc .mi:not([data-m="File"]):not([data-m="View"]):not([data-m="Tools"]):not([data-m="Help"]) { display: none; }
+.no-doc .qb:not([data-ic="home"]):not([data-ic="newDoc"]):not([data-ic="open"]) { opacity: .35; pointer-events: none; }
+.nd-logo { display: flex; align-items: center; gap: 22px; color: #8d8f93; font-size: clamp(38px, 7vw, 92px); letter-spacing: 1px; font-style: italic; }
+.nd-name { font-weight: 300; }
+.nd-name b { font-weight: 800; }
+.nd-mark { width: .78em; height: .78em; flex: none; border-radius: .13em; background: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22%3E%3Crect width=%22100%22 height=%22100%22 fill=%22%238d8f93%22/%3E%3Cpath d=%22M26 74V40H50A22 22 0 0 1 74 62V74Z%22 fill=%22none%22 stroke=%22%23f4f4f4%22 stroke-width=%225%22/%3E%3Cpath d=%22M26 28H74M26 23V33M74 23V33%22 fill=%22none%22 stroke=%22%235c5e63%22 stroke-width=%223.5%22/%3E%3Ccircle cx=%2226%22 cy=%2274%22 r=%225%22 fill=%22%235c5e63%22 stroke=%22%23f4f4f4%22 stroke-width=%222.5%22/%3E%3Ccircle cx=%2274%22 cy=%2274%22 r=%225%22 fill=%22%235c5e63%22 stroke=%22%23f4f4f4%22 stroke-width=%222.5%22/%3E%3Ccircle cx=%2226%22 cy=%2240%22 r=%225%22 fill=%22%235c5e63%22 stroke=%22%23f4f4f4%22 stroke-width=%222.5%22/%3E%3C/svg%3E") center / cover no-repeat; } /* the app icon (icon-designs/svg/appIcon.svg) in the watermark's greys: blue #4a8fd8 -> #8d8f93, white -> #f4f4f4, navy -> #5c5e63 */
+.nd-year { align-self: center; margin: 4px 0 0 clamp(120px, 34vw, 480px); color: #8d8f93; font-size: clamp(22px, 3.4vw, 46px); font-weight: 300; font-style: italic; }
+/* The empty-window logo is a picture (icon-designs/svg/logo.svg, Fantom Fusion lettering as outlines, no font shipped). */
+.nd-logo-img { width: clamp(300px, 56vw, 820px); aspect-ratio: 550.7 / 158.0; background: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 550.7 158.0%22%3E%3Crect width=%22100%22 height=%22100%22 rx=%2222%22 fill=%22%238d8f93%22/%3E%3Cg stroke-linejoin=%22round%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M26 74V40H50A22 22 0 0 1 74 62V74Z%22 fill=%22none%22 stroke=%22%23f4f4f4%22 stroke-width=%225%22/%3E%3Cpath d=%22M26 28H74M26 23V33M74 23V33%22 fill=%22none%22 stroke=%22%235c5e63%22 stroke-width=%223.5%22/%3E%3Ccircle cx=%2226%22 cy=%2274%22 r=%225%22 fill=%22%235c5e63%22 stroke=%22%23f4f4f4%22 stroke-width=%222.5%22/%3E%3Ccircle cx=%2274%22 cy=%2274%22 r=%225%22 fill=%22%235c5e63%22 stroke=%22%23f4f4f4%22 stroke-width=%222.5%22/%3E%3Ccircle cx=%2226%22 cy=%2240%22 r=%225%22 fill=%22%235c5e63%22 stroke=%22%23f4f4f4%22 stroke-width=%222.5%22/%3E%3C/g%3E%3Cpath d=%22M196.70857142857142 76.84571428571428 200.10285714285715 86.0H134.06857142857143V73.86285714285714Q134.06857142857143 69.23428571428572 135.86857142857144 65.12Q137.66857142857143 61.00571428571429 140.75428571428571 57.92Q143.84 54.83428571428571 147.95428571428573 53.034285714285716Q152.06857142857143 51.23428571428572 156.8 51.23428571428572H176.75428571428571Q179.6342857142857 51.23428571428572 182.2057142857143 50.10285714285715Q184.77714285714285 48.971428571428575 186.68 47.06857142857143Q188.58285714285714 45.16571428571429 189.71428571428572 42.59428571428572Q190.84571428571428 40.02285714285714 190.84571428571428 37.142857142857146Q190.84571428571428 34.26285714285714 189.71428571428572 31.691428571428574Q188.58285714285714 29.120000000000005 186.68 27.21714285714286Q184.77714285714285 25.314285714285717 182.2057142857143 24.182857142857145Q179.6342857142857 23.051428571428573 176.75428571428571 23.051428571428573H136.94857142857143L140.44571428571427 14.0H176.75428571428571Q181.5885714285714 14.0 185.75428571428571 15.799999999999997Q189.92000000000002 17.599999999999994 193.10857142857145 20.788571428571426Q196.29714285714286 23.97714285714286 198.09714285714284 28.142857142857142Q199.89714285714285 32.308571428571426 199.89714285714285 37.142857142857146Q199.89714285714285 41.87428571428571 198.09714285714284 46.091428571428565Q196.29714285714286 50.308571428571426 193.10857142857145 53.497142857142855Q189.92000000000002 56.68571428571428 185.75428571428571 58.48571428571428Q181.5885714285714 60.285714285714285 176.75428571428571 60.285714285714285H156.8Q154.02285714285713 60.285714285714285 151.50285714285712 61.36571428571429Q148.98285714285714 62.44571428571429 147.13142857142856 64.29714285714286Q145.28 66.14857142857143 144.2 68.61714285714285Q143.12 71.08571428571429 143.12 73.86285714285714V76.84571428571428ZM250.2971428571429 14.0Q257.39428571428573 14.0 263.66857142857145 16.72571428571429Q269.9428571428572 19.45142857142858 274.62285714285713 24.131428571428575Q279.30285714285714 28.81142857142857 282.02857142857147 35.08571428571429Q284.75428571428574 41.36 284.75428571428574 48.56V51.44Q284.75428571428574 58.64 282.02857142857147 64.91428571428571Q279.30285714285714 71.18857142857144 274.62285714285713 75.86857142857144Q269.9428571428572 80.54857142857144 263.66857142857145 83.27428571428572Q257.39428571428573 86.0 250.2971428571429 86.0H220.88000000000002Q217.28 86.0 214.76 83.47999999999999Q212.24 80.96 212.24 77.36V42.800000000000004H221.39428571428573V74.78857142857143Q221.39428571428573 75.61142857142858 222.01142857142858 76.22857142857143Q222.62857142857143 76.84571428571428 223.45142857142858 76.84571428571428H250.2971428571429Q255.54285714285714 76.84571428571428 260.1714285714286 74.84Q264.8 72.83428571428571 268.24571428571426 69.38857142857142Q271.69142857142856 65.94285714285715 273.69714285714286 61.31428571428572Q275.70285714285717 56.68571428571428 275.70285714285717 51.44V48.56Q275.70285714285717 43.31428571428572 273.69714285714286 38.63428571428572Q271.69142857142856 33.95428571428572 268.24571428571426 30.50857142857143Q264.8 27.06285714285714 260.1714285714286 25.057142857142857Q255.54285714285714 23.051428571428573 250.2971428571429 23.051428571428573H212.34285714285716L215.73714285714289 14.0Z%22 fill=%22%235c5e63%22 stroke=%22%235c5e63%22 stroke-width=%224%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M370.2285714285714 76.84571428571428 373.62285714285713 86.0H337.62285714285713Q330.5257142857143 86.0 324.20000000000005 83.27428571428572Q317.87428571428575 80.54857142857144 313.19428571428574 75.86857142857144Q308.51428571428573 71.18857142857144 305.78857142857146 64.86285714285714Q303.0628571428571 58.537142857142854 303.0628571428571 51.44V48.56Q303.0628571428571 41.462857142857146 305.78857142857146 35.13714285714286Q308.51428571428573 28.81142857142857 313.19428571428574 24.131428571428575Q317.87428571428575 19.45142857142858 324.20000000000005 16.72571428571429Q330.5257142857143 14.0 337.62285714285713 14.0H373.62285714285713L370.2285714285714 23.154285714285713H337.62285714285713Q332.37714285714287 23.154285714285713 327.74857142857144 25.16Q323.12 27.165714285714287 319.6742857142857 30.611428571428572Q316.22857142857146 34.05714285714286 314.22285714285715 38.68571428571428Q312.21714285714285 43.31428571428572 312.21714285714285 48.56V51.44Q312.21714285714285 56.68571428571428 314.22285714285715 61.31428571428572Q316.22857142857146 65.94285714285715 319.6742857142857 69.38857142857142Q323.12 72.83428571428571 327.74857142857144 74.84Q332.37714285714287 76.84571428571428 337.62285714285713 76.84571428571428ZM457.3485714285714 14.0V71.39428571428572Q457.3485714285714 74.37714285714286 456.21714285714285 77.05142857142857Q455.0857142857143 79.72571428571429 453.13142857142856 81.73142857142858Q451.1771428571428 83.73714285714286 448.5028571428571 84.86857142857143Q445.8285714285714 86.0 442.8457142857143 86.0H414.66285714285715L418.0571428571429 76.84571428571428H442.8457142857143Q445.1085714285714 76.84571428571428 446.7028571428571 75.30285714285714Q448.29714285714283 73.76 448.29714285714283 71.39428571428572V23.051428571428573H436.88Q431.63428571428574 23.051428571428573 427.10857142857145 25.571428571428573Q422.58285714285716 28.091428571428573 419.9085714285714 32.61714285714286L386.78857142857146 86.0H376.0914285714286L412.0914285714286 27.782857142857146Q416.10285714285715 21.30285714285715 422.63428571428574 17.651428571428575Q429.1657142857143 14.0 436.88 14.0ZM508.16 14.0Q515.2571428571429 14.0 521.5314285714286 16.72571428571429Q527.8057142857143 19.45142857142858 532.4857142857143 24.131428571428575Q537.1657142857143 28.81142857142857 539.8914285714286 35.08571428571429Q542.6171428571429 41.36 542.6171428571429 48.56V51.44Q542.6171428571429 58.64 539.8914285714286 64.91428571428571Q537.1657142857143 71.18857142857144 532.4857142857143 75.86857142857144Q527.8057142857143 80.54857142857144 521.5314285714286 83.27428571428572Q515.2571428571429 86.0 508.16 86.0H478.74285714285713Q475.14285714285717 86.0 472.62285714285713 83.47999999999999Q470.10285714285715 80.96 470.10285714285715 77.36V42.800000000000004H479.25714285714287V74.78857142857143Q479.25714285714287 75.61142857142858 479.87428571428575 76.22857142857143Q480.49142857142857 76.84571428571428 481.31428571428575 76.84571428571428H508.16Q513.4057142857143 76.84571428571428 518.0342857142857 74.84Q522.6628571428571 72.83428571428571 526.1085714285714 69.38857142857142Q529.5542857142857 65.94285714285715 531.56 61.31428571428572Q533.5657142857143 56.68571428571428 533.5657142857143 51.44V48.56Q533.5657142857143 43.31428571428572 531.56 38.63428571428572Q529.5542857142857 33.95428571428572 526.1085714285714 30.50857142857143Q522.6628571428571 27.06285714285714 518.0342857142857 25.057142857142857Q513.4057142857143 23.051428571428573 508.16 23.051428571428573H470.2057142857143L473.6 14.0Z%22 fill=%22%238d8f93%22/%3E%3Cpath d=%22M416.15428571428566 149.42285714285714 417.8514285714285 154.0H384.83428571428567V147.93142857142857Q384.83428571428567 145.61714285714285 385.73428571428565 143.56Q386.6342857142857 141.50285714285715 388.1771428571428 139.96Q389.71999999999997 138.41714285714286 391.77714285714285 137.51714285714286Q393.83428571428567 136.61714285714285 396.19999999999993 136.61714285714285H406.1771428571428Q407.6171428571428 136.61714285714285 408.9028571428571 136.05142857142857Q410.1885714285714 135.4857142857143 411.14 134.53428571428572Q412.09142857142854 133.58285714285714 412.65714285714284 132.29714285714286Q413.2228571428571 131.01142857142858 413.2228571428571 129.57142857142858Q413.2228571428571 128.13142857142856 412.65714285714284 126.84571428571428Q412.09142857142854 125.56 411.14 124.60857142857142Q410.1885714285714 123.65714285714286 408.9028571428571 123.09142857142857Q407.6171428571428 122.52571428571429 406.1771428571428 122.52571428571429H386.27428571428567L388.0228571428571 118.0H406.1771428571428Q408.59428571428566 118.0 410.6771428571428 118.9Q412.75999999999993 119.8 414.35428571428565 121.39428571428572Q415.94857142857137 122.98857142857143 416.8485714285714 125.07142857142858Q417.7485714285714 127.15428571428572 417.7485714285714 129.57142857142858Q417.7485714285714 131.93714285714285 416.8485714285714 134.04571428571427Q415.94857142857137 136.15428571428572 414.35428571428565 137.74857142857144Q412.75999999999993 139.34285714285716 410.6771428571428 140.24285714285713Q408.59428571428566 141.14285714285714 406.1771428571428 141.14285714285714H396.19999999999993Q394.8114285714285 141.14285714285714 393.5514285714285 141.68285714285713Q392.2914285714285 142.22285714285715 391.36571428571426 143.14857142857142Q390.43999999999994 144.0742857142857 389.9 145.30857142857144Q389.35999999999996 146.54285714285714 389.35999999999996 147.93142857142857V149.42285714285714ZM449.47999999999996 118.0Q451.8971428571428 118.0 454.00571428571425 118.9Q456.1142857142857 119.8 457.7085714285714 121.39428571428572Q459.3028571428571 122.98857142857143 460.20285714285706 125.07142857142858Q461.1028571428571 127.15428571428572 461.1028571428571 129.57142857142858V141.6057142857143Q461.1028571428571 144.17714285714285 460.12571428571425 146.44Q459.14857142857136 148.70285714285714 457.4771428571428 150.37428571428572Q455.80571428571426 152.0457142857143 453.5428571428571 153.02285714285716Q451.28 154.0 448.7085714285714 154.0H436.7257142857143Q434.15428571428566 154.0 431.8914285714285 153.02285714285716Q429.6285714285714 152.0457142857143 427.9571428571428 150.37428571428572Q426.2857142857142 148.70285714285714 425.3085714285714 146.44Q424.33142857142855 144.17714285714285 424.33142857142855 141.6057142857143V129.57142857142858Q424.33142857142855 127.15428571428572 425.2314285714285 125.07142857142858Q426.13142857142856 122.98857142857143 427.7257142857143 121.39428571428572Q429.31999999999994 119.8 431.4285714285714 118.9Q433.53714285714284 118.0 435.9028571428571 118.0ZM456.52571428571423 129.57142857142858Q456.52571428571423 128.13142857142856 455.98571428571427 126.84571428571428Q455.44571428571425 125.56 454.4685714285714 124.60857142857142Q453.4914285714285 123.65714285714286 452.2314285714285 123.09142857142857Q450.97142857142853 122.52571428571429 449.47999999999996 122.52571428571429H435.9028571428571Q434.4628571428571 122.52571428571429 433.1771428571428 123.09142857142857Q431.89142857142855 123.65714285714286 430.93999999999994 124.60857142857142Q429.9885714285714 125.56 429.4485714285714 126.84571428571428Q428.9085714285714 128.13142857142856 428.9085714285714 129.57142857142858V141.6057142857143Q428.9085714285714 143.2 429.52571428571423 144.64Q430.1428571428571 146.08 431.1971428571428 147.13428571428574Q432.2514285714285 148.18857142857144 433.69142857142856 148.8057142857143Q435.13142857142856 149.42285714285714 436.7257142857143 149.42285714285714H448.7085714285714Q450.35428571428565 149.42285714285714 451.76857142857136 148.8057142857143Q453.1828571428571 148.18857142857144 454.23714285714277 147.13428571428574Q455.2914285714285 146.08 455.90857142857135 144.64Q456.52571428571423 143.2 456.52571428571423 141.6057142857143ZM498.79999999999995 149.42285714285714 500.4971428571428 154.0H467.47999999999996V147.93142857142857Q467.47999999999996 145.61714285714285 468.38 143.56Q469.28 141.50285714285715 470.8228571428571 139.96Q472.36571428571426 138.41714285714286 474.4228571428571 137.51714285714286Q476.47999999999996 136.61714285714285 478.8457142857142 136.61714285714285H488.8228571428571Q490.2628571428571 136.61714285714285 491.5485714285714 136.05142857142857Q492.83428571428567 135.4857142857143 493.7857142857142 134.53428571428572Q494.7371428571428 133.58285714285714 495.3028571428571 132.29714285714286Q495.8685714285714 131.01142857142858 495.8685714285714 129.57142857142858Q495.8685714285714 128.13142857142856 495.3028571428571 126.84571428571428Q494.7371428571428 125.56 493.7857142857142 124.60857142857142Q492.83428571428567 123.65714285714286 491.5485714285714 123.09142857142857Q490.2628571428571 122.52571428571429 488.8228571428571 122.52571428571429H468.91999999999996L470.6685714285714 118.0H488.8228571428571Q491.23999999999995 118.0 493.32285714285706 118.9Q495.4057142857142 119.8 496.99999999999994 121.39428571428572Q498.59428571428566 122.98857142857143 499.49428571428564 125.07142857142858Q500.3942857142857 127.15428571428572 500.3942857142857 129.57142857142858Q500.3942857142857 131.93714285714285 499.49428571428564 134.04571428571427Q498.59428571428566 136.15428571428572 496.99999999999994 137.74857142857144Q495.4057142857142 139.34285714285716 493.32285714285706 140.24285714285713Q491.23999999999995 141.14285714285714 488.8228571428571 141.14285714285714H478.8457142857142Q477.4571428571428 141.14285714285714 476.1971428571428 141.68285714285713Q474.9371428571428 142.22285714285715 474.0114285714285 143.14857142857142Q473.08571428571423 144.0742857142857 472.5457142857142 145.30857142857144Q472.00571428571425 146.54285714285714 472.00571428571425 147.93142857142857V149.42285714285714ZM519.3714285714285 122.52571428571429Q517.7771428571428 122.52571428571429 516.3371428571429 123.14285714285714Q514.8971428571429 123.76 513.8428571428572 124.84Q512.7885714285713 125.92 512.1714285714286 127.33428571428573Q511.5542857142857 128.74857142857144 511.5542857142857 130.39428571428573V133.22285714285715Q512.9942857142856 132.09142857142857 514.7942857142857 131.4742857142857Q516.5942857142857 130.85714285714286 518.5485714285714 130.85714285714286H532.1257142857143Q534.5428571428571 130.85714285714286 536.6514285714286 131.75714285714287Q538.76 132.65714285714284 540.3542857142857 134.25142857142856Q541.9485714285714 135.84571428571428 542.8485714285714 137.92857142857144Q543.7485714285714 140.01142857142858 543.7485714285714 142.42857142857142Q543.7485714285714 144.7942857142857 542.8485714285714 146.90285714285716Q541.9485714285714 149.01142857142858 540.3542857142857 150.60571428571427Q538.76 152.2 536.6514285714286 153.1Q534.5428571428571 154.0 532.1257142857143 154.0H518.5485714285714Q516.1828571428571 154.0 514.0742857142857 153.1Q511.9657142857142 152.2 510.3714285714285 150.60571428571427Q508.77714285714285 149.01142857142858 507.87714285714287 146.90285714285716Q506.97714285714284 144.7942857142857 506.97714285714284 142.42857142857142V130.39428571428573Q506.97714285714284 127.82285714285715 507.9542857142857 125.56Q508.9314285714285 123.29714285714286 510.60285714285715 121.62571428571428Q512.2742857142857 119.95428571428572 514.5371428571428 118.97714285714287Q516.8 118.0 519.3714285714285 118.0H540.8171428571428L539.12 122.52571428571429ZM518.5485714285714 135.38285714285715Q517.1085714285714 135.38285714285715 515.8228571428572 135.92285714285714Q514.5371428571428 136.46285714285713 513.5857142857142 137.44Q512.6342857142856 138.41714285714286 512.0942857142857 139.67714285714285Q511.5542857142857 140.93714285714285 511.5542857142857 142.42857142857142Q511.5542857142857 143.86857142857144 512.0942857142857 145.15428571428572Q512.6342857142856 146.44 513.5857142857142 147.39142857142858Q514.5371428571428 148.34285714285716 515.8228571428572 148.88285714285715Q517.1085714285714 149.42285714285714 518.5485714285714 149.42285714285714H532.1257142857143Q533.6171428571429 149.42285714285714 534.8771428571429 148.88285714285715Q536.1371428571429 148.34285714285716 537.1142857142856 147.39142857142858Q538.0914285714285 146.44 538.6314285714286 145.15428571428572Q539.1714285714286 143.86857142857144 539.1714285714286 142.42857142857142Q539.1714285714286 140.93714285714285 538.6314285714286 139.67714285714285Q538.0914285714285 138.41714285714286 537.1142857142856 137.44Q536.1371428571429 136.46285714285713 534.8771428571429 135.92285714285714Q533.6171428571429 135.38285714285715 532.1257142857143 135.38285714285715Z%22 fill=%22%238d8f93%22/%3E%3C/svg%3E") center / contain no-repeat; }
+
+/* parameters */
+.pm-fx { flex: none; width: 18px; display: flex; align-items: center; justify-content: center; color: #2462b4; font: italic 700 13px Georgia, "Times New Roman", serif; cursor: default; border-left: 1px solid #ddd; }
+.pm-fx:hover { background: #e5f1fb; }
+.pm-num.linked input, .modify.linked .mrow input { background: #eef7e6; color: #245a14; }
+.modify .mbtns .pm-fx { border: 1px solid transparent; }
+.params .pr-help { color: #444; margin-bottom: 8px; line-height: 1.4; }
+.pr-table { width: 100%; border-collapse: collapse; }
+.pr-table th { text-align: left; font-weight: 600; padding: 3px 4px; border-bottom: 1px solid #c9c9c9; }
+.pr-table td { padding: 3px 4px 0; }
+.pr-table input { width: 100%; height: 23px; border: 1px solid #b9b9b9; padding: 0 4px; outline: none; }
+.pr-table input:focus { border-color: #3c7fd6; }
+.pr-val { display: flex; gap: 2px; }
+.pr-val .pm-fx { border: 1px solid #b9b9b9; width: 22px; }
+.pr-res { text-align: right; white-space: nowrap; min-width: 70px; }
+.pr-used { text-align: center; color: #555; min-width: 36px; }
+.pr-del { padding: 2px 6px; color: #666; cursor: default; }
+.pr-del:hover { background: #e81123; color: #fff; }
+.pr-row.bad input { border-color: #d23b2c; background: #fde6e4; }
+.pr-note td { padding: 0 4px 2px; color: #c41818; font-size: 11px; }
+.pr-actions { display: flex; gap: 8px; margin-top: 10px; }
+.pr-actions button { height: 23px; padding: 0 12px; border: 1px solid #adadad; background: #e1e1e1; }
+.pr-actions button:hover { background: #e5f1fb; border-color: #0078d7; }
+@media (pointer: coarse) { .pm-fx { width: 30px; font-size: 17px; } .pr-val .pm-fx { width: 36px; } .pr-table input { height: 32px; font-size: 14px; } .pr-del { padding: 8px 12px; } .pr-actions button { height: 36px; } }
+#numpad, #textpad { z-index: 450; } /* above dialogs, which now have value boxes too */
+
+.pr-scroll { max-height: min(56vh, 460px); overflow: auto; }
+.pr-table thead th { position: sticky; top: 0; background: #fff; z-index: 1; }
+.pr-sec th { background: #eef1f5; font-weight: 400; padding: 5px 6px; border-top: 1px solid #c9c9c9; border-bottom: 1px solid #c9c9c9; }
+.pr-sec.part th { background: #e5f1fb; }
+.pr-secnote { color: #555; font-size: 11px; margin-left: 6px; }
+.pr-secadd { display: inline-block; width: 20px; height: 20px; line-height: 18px; text-align: center; font-size: 15px; border: 1px solid #adadad; background: #fff; cursor: default; }
+.pr-secadd:hover { background: #e5f1fb; border-color: #0078d7; }
+@media (pointer: coarse) { .pr-secadd { width: 32px; height: 32px; line-height: 30px; font-size: 18px; } }
+/* Notes pad: free text saved in the model's file, opened from the right-side Notes icon */
+#notes-pad { position: fixed; right: 40px; top: 150px; width: 300px; max-width: calc(100vw - 60px); background: #fffdf0; border: 1px solid #d8cf8a; border-radius: 6px; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.18); z-index: 900; display: flex; flex-direction: column; }
+#notes-pad .np-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; background: #f7e98a; border-radius: 6px 6px 0 0; font-weight: 600; font-size: 12px; color: #4a3f00; }
+#notes-pad .np-x { cursor: pointer; padding: 0 4px; font-size: 13px; }
+#notes-pad textarea { width: 100%; box-sizing: border-box; min-height: 200px; height: 240px; resize: vertical; border: 0; background: transparent; padding: 8px 10px; font: 13px/1.45 -apple-system, "Segoe UI", Arial, sans-serif; color: #222; outline: none; }
+/* Library panel: the person's own folder of parts and assemblies, from the right-side Library icon */
+#lib-pad { position: fixed; right: 40px; top: 120px; width: 320px; max-width: calc(100vw - 60px); max-height: calc(100vh - 170px); background: #fff; border: 1px solid #b9c7d8; border-radius: 6px; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.18); z-index: 900; display: flex; flex-direction: column; }
+#lib-pad .np-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; background: #e4edf8; border-radius: 6px 6px 0 0; font-weight: 600; font-size: 12px; color: #1d3550; }
+#lib-pad .np-x { cursor: pointer; padding: 0 4px; font-size: 13px; }
+#lib-pad .lib-bar { display: flex; gap: 6px; padding: 8px; flex-wrap: wrap; border-bottom: 1px solid #e3e8ee; }
+#lib-pad .lib-bar:empty { display: none; }
+#lib-pad .lib-btn { font: 12px Arial, sans-serif; padding: 5px 9px; border: 1px solid #b9c7d8; border-radius: 4px; background: #f7f9fc; cursor: pointer; }
+#lib-pad .lib-btn.main { background: #2f74d0; border-color: #2f74d0; color: #fff; }
+#lib-pad .lib-list { overflow-y: auto; padding: 4px 0; }
+#lib-pad .lib-row { display: flex; align-items: center; gap: 7px; padding: 6px 10px; cursor: pointer; font-size: 13px; }
+#lib-pad .lib-row:hover { background: #e5f1fb; }
+#lib-pad .lib-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#lib-pad .lib-date { color: #7a8796; font-size: 11px; }
+#lib-pad .lib-msg { padding: 8px 10px; font-size: 12px; color: #4a5866; line-height: 1.4; }
+/* Drawing tab: the sheet covers the 3D view */
+#drawing { position: absolute; inset: 0; z-index: 5; background: #8d949d; touch-action: none; overflow: hidden; user-select: none; -webkit-user-select: none; }
+#drawing svg { width: 100%; height: 100%; display: block; }
+#drawing .drw-zoom { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; z-index: 1; }
+#drawing .drw-zoom button { min-width: 40px; height: 40px; padding: 0 10px; border: 1px solid #9aa0a8; border-radius: 6px; background: #fff; color: #333; font: 600 18px Helvetica, Arial, sans-serif; box-shadow: 0 1px 3px rgba(0,0,0,.25); touch-action: manipulation; }
+#drawing .drw-zoom button:active { background: #dfe9f5; }
+#drawing .drw-pages { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 4px; z-index: 1; max-width: calc(100% - 200px); overflow-x: auto; }
+#drawing .drw-pages button { height: 36px; padding: 0 14px; border: 1px solid #9aa0a8; border-radius: 6px; background: #eef1f4; color: #333; font: 14px Helvetica, Arial, sans-serif; white-space: nowrap; touch-action: manipulation; -webkit-touch-callout: none; }
+#drawing .drw-pages button.on { background: #fff; border-color: #1e88e5; color: #1e88e5; font-weight: 600; }
+#drawing .drw-pages button:last-child { font-weight: 700; font-size: 18px; padding: 0 12px; }
+#viewport.drawing-on #headsup, #viewport.drawing-on #viewname { display: none; }
+#viewport.drawing-on #vp-message { z-index: 7; }
+/* a right-click menu opened inside a window (the Welcome window's recent files) shows above that window */
+body:has(#modal-root .dlg) .menu { z-index: 450; }
+
+/* a hidden sketch picture in the tree: greyed */
+.tn.pic-hidden .nm, .tn.pic-hidden svg { opacity: .5; }
+#sb-agent { margin-right: 12px; cursor: pointer; color: #1a7a2a; white-space: nowrap; } #sb-agent.waiting { color: #b06a00; } #sb-agent.hidden { display: none; }
+
+/* opening a big part: which feature it is rebuilding (app.preRebuild) */
+#open-progress { position: fixed; left: 50%; top: 45%; transform: translate(-50%, -50%); z-index: 1000; background: #fff; border: 1px solid #b9c3cf; border-radius: 6px; box-shadow: 0 4px 16px rgba(0,0,0,0.15); padding: 12px 16px; width: 340px; max-width: 80%; font-size: 12px; color: #2b3442; }
+#open-progress b { display: block; margin-bottom: 8px; font-size: 13px; }
+#open-progress .bar { height: 6px; background: #e3e8ee; border-radius: 3px; overflow: hidden; margin-bottom: 6px; }
+#open-progress .bar i { display: block; height: 100%; width: 0; background: #2f72c0; transition: width 0.15s; }
+#open-progress span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #5c5e63; }
+#open-progress.rebuilding { top: auto; bottom: 44px; transform: translateX(-50%); } /* a rebuild after a change: low in the window, so the model stays in view */
+#open-progress button { display: block; margin: 8px 0 0 auto; pointer-events: auto; font: inherit; padding: 3px 14px; border: 1px solid #b9c3cf; border-radius: 4px; background: #f4f6f9; color: #2b3442; cursor: pointer; }
+#open-progress button:disabled { color: #8a929c; cursor: default; }
+#open-progress button[hidden] { display: none; }
+/* Performance Evaluation (Evaluate tab) */
+.perf-eval .perf-sum { font-size: 12px; line-height: 1.55; margin-bottom: 6px; }
+.perf-eval .perf-wrap { max-height: 46vh; overflow: auto; border: 1px solid #ccc; }
+.perf-eval .perf-table { margin: 0; }
+.perf-eval .perf-table th { position: sticky; top: 0; background: #eef1f5; text-align: left; }
+.perf-eval .perf-table tr[data-uid] { cursor: pointer; }
+.perf-eval .perf-table tr[data-uid]:hover td { background: #e3efff; }
+.perf-eval .perf-table tr.err td { color: #b3261e; }
+.perf-eval .perf-table td:nth-child(2), .perf-eval .perf-table td:nth-child(4) { text-align: right; white-space: nowrap; }
+.perf-eval .perf-table td:nth-child(3) { position: relative; width: 110px; }
+.perf-eval .perf-table td:nth-child(3) i { position: absolute; left: 0; top: 2px; bottom: 2px; background: #9cc4f0; }
+.perf-eval .perf-table td:nth-child(3) span { position: relative; }
+.perf-eval .kept { font-size: 10px; color: #777; border: 1px solid #ccc; border-radius: 3px; padding: 0 3px; }
+.perf-eval .perf-note { font-size: 11px; color: #666; margin-top: 5px; }

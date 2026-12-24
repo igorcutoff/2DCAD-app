@@ -1,0 +1,25 @@
+2DCADCAM test version for Mac
+
+This is an early test version. It is not signed by Apple, so your Mac will block
+it the first time, or may say the app "is damaged". The app is fine; follow these
+steps once.
+
+1. Unzip this file, then move 2DCADCAM.app into your Applications folder.
+
+2. Open the Terminal app, paste this whole line and press Return:
+
+   xattr -cr /Applications/2DCADCAM.app && codesign --force --deep --sign - /Applications/2DCADCAM.app
+
+   It may print "replacing existing signature". That is normal.
+
+3. Double-click 2DCADCAM in Applications.
+
+Which file do I need?
+  Apple menu > About This Mac:
+  - Chip says Apple M1, M2, M3, M4 or later: use the file ending in Apple-Silicon
+  - Processor says Intel: use the file ending in Intel
+
+Saving: use File > Save As to choose where your part is saved. Your Mac may ask
+for permission the first time.
+
+If something goes wrong, please send a screenshot and say what you clicked.

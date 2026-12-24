@@ -1,0 +1,7 @@
+{
+  "about": "The native engine's runtime the Windows app downloads (performance plan 6.1). build.ps1 compiles these into the launcher. sha256 stays empty until the Windows runtime is packed (make-engine-win.py) and uploaded to the engine repo's release; while it is empty the app downloads nothing and shows no Native Engine.",
+  "id": "rt1",
+  "url": "https://github.com/igorcutoff/2DCAD-engine/releases/download/rt1/2dcad-runtime-rt1-windows-x64.zip",
+  "sha256": "13548bef912d37e9dc799c9d4b8f0feab4dca6e9a5ec86f8facc7558e7a71cfa",
+  "folder": "rt1-windows-x64"
+}
