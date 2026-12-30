@@ -20,12 +20,12 @@ report what goes wrong under **Issues**, with the file if you can share it.
 
 ## Get the app
 
-Download it under **Releases**:
+Download it under [Releases](https://github.com/igorcutoff/2DCAD-app/releases):
 
 | Computer | File | The first time you open it |
 |---|---|---|
 | Mac (Apple silicon; Intel not tried yet) | `2DCAD-Mac-<number>.pkg` | The installer is not signed by an Apple developer account, so the Mac says "Not Opened" and "Apple could not verify" it. Click Done (not Move to Bin), then allow it in System Settings > Privacy & Security > Open Anyway |
-| Windows 10 and 11 | `2DCAD-Windows-<version>.exe` | The installer is not signed, so Windows shows "Windows protected your PC" and "Unknown publisher": click More info, then Run anyway. No administrator rights needed |
+| Windows 10 and 11 | not available for now | Microsoft Defender blocked the last Windows installer. We think it is a false alarm; it comes back when that is cleared up |
 
 On the first start 2DCAD downloads its geometry engine once, from
 [2DCAD-engine](https://github.com/igorcutoff/2DCAD-engine); after that it works offline.
