@@ -18,7 +18,7 @@ export class PropertyManager {
   constructor(app) { this.app = app; this.el = document.getElementById('pm-view'); this.cfg = null; this.collapsed = {}; this.activeKey = null; this.hlItem = null; }
   get open() { return !!this.cfg; }
   show(cfg) { this.pick = null;
-    this.cfg = cfg; this.p = cfg.values; this.activeKey = null; this.error = null; this.warning = null; this._needSel = false; numpadSync(true); this.app.showPM(true);
+    this.cfg = cfg; this.p = cfg.values; this.activeKey = null; this.error = null; this.warning = null; this.note = null; this._needSel = false; numpadSync(true); this.app.showPM(true);
     // first selection box becomes active
     const first = this.allFields().find((f) => (f.type === 'sel' || f.type === 'flipsel') && this.visible(f) && !f.optional);
     this.activeKey = cfg.activeKey || first?.key || null;
@@ -30,6 +30,8 @@ export class PropertyManager {
   visible(f) { return !f.when || f.when(this.p); }
   /** A yellow note under the error line: the feature was made, but not as asked (an approximate fillet). */
   setWarning(msg) { if (msg === this.warning) return; this.warning = msg; this.render(); }
+  /** What the feature did (an STL tool: gaps closed, triangles left), under the message lines. */
+  setNote(msg) { if (msg === this.note) return; this.note = msg; this.render(); }
   setError(msg) { this.error = msg; const m = this.el.querySelector('.pm-msg.err'); if (m) { if (msg) m.textContent = msg; else m.remove(); } else if (msg) this.render(); }
   emptySelBoxes() { return this.allFields().filter((f) => (f.type === 'sel' || f.type === 'flipsel') && !f.optional && this.visible(f) && (Array.isArray(this.p[f.key]) ? !this.p[f.key].length : !this.p[f.key])).map((f) => f.key); }
   change(key, val, rerender = true) {
@@ -80,6 +82,7 @@ export class PropertyManager {
     if (c.message) { const m = document.createElement('div'); m.className = 'pm-msg'; m.innerHTML = typeof c.message === 'function' ? c.message(this.p) : c.message; el.appendChild(m); }
     if (this.error) { const m = document.createElement('div'); m.className = 'pm-msg err'; m.textContent = this.error; el.appendChild(m); }
     if (this.warning && !this.error) { const m = document.createElement('div'); m.className = 'pm-msg warn'; m.textContent = this.warning; el.appendChild(m); }
+    if (this.note && !this.error) { const m = document.createElement('div'); m.className = 'pm-msg note'; m.textContent = this.note; el.appendChild(m); }
     if (c.tabs) { const t = document.createElement('div'); t.className = 'pm-tabs'; for (const name of c.tabs) { const s = document.createElement('span'); s.className = 'pm-tab' + ((this.p.tab || c.tabs[0]) === name ? ' active' : ''); s.textContent = name; s.onclick = () => { this.p.tab = name; this.activeKey = null; this.render(); const first = this.allFields().find((f) => f.type === 'sel' && this.visible(f)); this.activeKey = first?.key || null; this.render(); this.cfg.onTab && this.cfg.onTab(name); }; t.appendChild(s); } el.appendChild(t); }
     for (const g of this.groups()) el.appendChild(this.renderGroup(g));
     el.scrollTop = scroll;

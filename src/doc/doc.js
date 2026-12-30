@@ -13,14 +13,14 @@ export const STD_PLANE_NAMES = { front: 'Front Plane', top: 'Top Plane', right: 
 export class BuildCtx {
   constructor(doc) {
     this.doc = doc; this.bodies = []; this.planes = new Map(); this.axes = new Map(); this.points = new Map(); this.csys = new Map();
-    this.sketches = new Map(); this.curves = new Map(); this.threads = new Map(); /* cosmetic threads by feature uid: [record] (features.js threadRecord) */ this.knurls = new Map(); /* cosmetic knurls by feature uid: [record] (features.js cosKnurl) */ this.tools = new Map(); this.errors = new Map(); this.warnings = new Map(); this.featBodies = new Map();
+    this.sketches = new Map(); this.curves = new Map(); this.threads = new Map(); /* cosmetic threads by feature uid: [record] (features.js threadRecord) */ this.knurls = new Map(); /* cosmetic knurls by feature uid: [record] (features.js cosKnurl) */ this.tools = new Map(); this.errors = new Map(); this.warnings = new Map(); this.notes = new Map(); /* what a feature did, said in its panel only (the STL tab) */ this.featBodies = new Map();
     for (const k of ['front', 'top', 'right']) this.planes.set(k, { id: k, name: STD_PLANE_NAMES[k], frame: STD_PLANES[k](), std: true });
   }
   topo(b) { const T = b.topo || (b.topo = exactTopo(b.geom, topology(b.geom))); /* the lines between the faces of one fillet or chamfer (where it turns a corner) are drawn, as in every CAD: only joints between one feature's spline walls stay hidden. Done on a cached topology too: the view may have made it first */
     const blend = new Set([...(this.blends || []), ...(this.doc?.features || []).filter((f) => f.type === 'fillet' || f.type === 'chamfer').map((f) => f.uid)]); if (blend.size) for (const e of T.edges) if (e.smooth && blend.has(faceFeature(e.faces[0]))) delete e.smooth;
     return T; }
   clone() {
-    const c = new BuildCtx(this.doc); c.bodies = this.bodies.map((b) => ({ ...b })); for (const k of ['planes', 'axes', 'points', 'csys', 'sketches', 'curves', 'threads', 'knurls', 'tools', 'errors', 'warnings', 'featBodies']) c[k] = new Map(this[k]); if (this.blends) c.blends = new Set(this.blends); return c;
+    const c = new BuildCtx(this.doc); c.bodies = this.bodies.map((b) => ({ ...b })); for (const k of ['planes', 'axes', 'points', 'csys', 'sketches', 'curves', 'threads', 'knurls', 'tools', 'errors', 'warnings', 'notes', 'featBodies']) c[k] = new Map(this[k]); if (this.blends) c.blends = new Set(this.blends); return c;
   }
   /** Warns on each body that never met the part, once the build is done: one joined by a later feature is no fault (T15-5, T15-14). */
   warnLoose() { if (this.bodies.length > 1) for (const b of this.bodies) if (b.loose && !this.errors.has(b.uid)) this.warnings.set(b.uid, `${b.name} does not touch the part, so it is a separate body. Check its direction and depth.`); }
@@ -123,10 +123,11 @@ export class BuildCtx {
     if (!X) for (const h of hits) g = csg(h.geom, g, 'union');
     joinFlushFaces(g, uid); const keep = hits[0]; delete keep.loose; this.bodies = this.bodies.filter((b) => !hits.includes(b) || b === keep); keep.geom = g; keep.topo = null;
   }
-  cut(tool, scope) { /* returns whether it took anything away (a tool that only touches the part does not) */
-    let any = false, took = false;
+  cut(tool0, scope) { /* returns whether it took anything away (a tool that only touches the part does not) */
+    let any = false, took = false, own = null; const O = tool0.userData?.others; /* past an STL face the tool goes a hair further, but only for the bodies with that face (features.js pastMeshFace) */
     for (const b of [...this.bodies]) {
       if (scope && !scope.includes(b.id)) continue;
+      const tool = O && !O.hit.has(b.id) ? (own ||= O.make()) : tool0;
       if (!boxesOverlap(b.geom, tool)) continue;
       let g = null; any = true; const A = brepOf(b.geom), T = brepOf(tool);
       if (A && T) { const tries = [() => T, ...(tool.userData?.retryExact || [])]; let gone = false; /* the feature's other exact profiles, when the first one fails */
@@ -211,14 +212,17 @@ export class PartDoc {
   isFrozen(uid) { const i = this.indexOf(uid); return i >= 0 && i < (this.freeze || 0); }
 
   // undo/redo via JSON snapshots
-  snapshot() { const j = this.toJSON(); delete j.versions; delete j.notes; delete j.pictures; return JSON.stringify(j); } // notes and saved versions stay out of Undo
+  snapshot() { const j = this.toJSON(this.kept); delete j.versions; delete j.notes; delete j.pictures; return JSON.stringify(j); } // notes and saved versions stay out of Undo
+  /** Imported bodies are never changed, and an STL's can be 50 MB: Undo's steps name them and share one copy, instead of 100 of them. */
+  kept = (bodies) => { const K = (this._kept ||= { of: new WeakMap(), list: [] }); let i = K.of.get(bodies); if (i == null) { i = K.list.push(bodies) - 1; K.of.set(bodies, i); } return { kept: i }; };
+  unkept(s) { const j = JSON.parse(s); for (const f of j.features || []) if (f.p?.bodies?.kept != null) f.p.bodies = this._kept.list[f.p.bodies.kept]; return j; }
   /** The saved versions once the part as it is now is added: the last 10, and no more than about 20 MB of them. */
   withNewVersion() { const j = this.toJSON(); delete j.versions; delete j.pictures; const last = this.versions[this.versions.length - 1]; if (last && JSON.stringify(last.json) === JSON.stringify(j)) return this.versions; const out = [...this.versions, { t: new Date().toISOString(), json: j }].slice(-10); let size = out.reduce((n, v) => n + JSON.stringify(v.json).length, 0); while (out.length > 1 && size > 20e6) size -= JSON.stringify(out.shift().json).length; return out; }
   pushUndo(label) { this.undoStack.push({ label, s: this.snapshot() }); if (this.undoStack.length > 100) this.undoStack.shift(); this.redoStack = []; this.dirty = true; }
-  undo() { const u = this.undoStack.pop(); if (!u) return false; this.redoStack.push({ label: u.label, s: this.snapshot() }); this.loadJSON(JSON.parse(u.s), true); this.dirty = true; this.afterStep?.(this); return u.label; }
-  redo() { const r = this.redoStack.pop(); if (!r) return false; this.undoStack.push({ label: r.label, s: this.snapshot() }); this.loadJSON(JSON.parse(r.s), true); this.dirty = true; this.afterStep?.(this); return r.label; }
+  undo() { const u = this.undoStack.pop(); if (!u) return false; this.redoStack.push({ label: u.label, s: this.snapshot() }); this.loadJSON(this.unkept(u.s), true); this.dirty = true; this.afterStep?.(this); return u.label; }
+  redo() { const r = this.redoStack.pop(); if (!r) return false; this.undoStack.push({ label: r.label, s: this.snapshot() }); this.loadJSON(this.unkept(r.s), true); this.dirty = true; this.afterStep?.(this); return r.label; }
 
-  toJSON() { return { format: '2DCADCAM-part', version: 2, units: 'mm', name: this.name, nextUid: this.nextUid, counters: this.counters, rollback: this.rollback, ...(this.freeze ? { freeze: this.freeze } : {}), ...(this.imageQuality !== 4 ? { imageQuality: this.imageQuality } : {}), material: this.material, ...(this.color ? { color: this.color } : {}), stdHidden: this.stdHidden, features: this.features.map((f) => { const c = JSON.parse(JSON.stringify(f)); const live = this.liveSketch?.(); if (live && live.uid === f.uid) c.p.data = live.data; return c; }), /* a sketch still being drawn is kept as drawn so far, so closing the app does not lose it */ ...(this.params?.length ? { params: this.params.map((p) => ({ ...p })) } : {}), ...(this.cam ? { cam: JSON.parse(JSON.stringify(this.cam, (k, v) => (k === 'result' ? undefined : v))) } : {}), ...(this.drawing ? { drawing: JSON.parse(JSON.stringify(this.drawing)) } : {}), ...(this.notes ? { notes: this.notes } : {}), ...(this.versions?.length ? { versions: this.versions } : {}), ...this.picturesJSON() }; }
+  toJSON(kept = null) { return { format: '2DCADCAM-part', version: 2, units: 'mm', name: this.name, nextUid: this.nextUid, counters: this.counters, rollback: this.rollback, ...(this.freeze ? { freeze: this.freeze } : {}), ...(this.imageQuality !== 4 ? { imageQuality: this.imageQuality } : {}), material: this.material, ...(this.color ? { color: this.color } : {}), stdHidden: this.stdHidden, features: this.features.map((f) => { const B = typeof kept === 'function' && f.type === 'imported' && f.p.bodies, c = JSON.parse(JSON.stringify(B ? { ...f, p: { ...f.p, bodies: kept(B) } } : f)); const live = this.liveSketch?.(); if (live && live.uid === f.uid) c.p.data = live.data; return c; }), /* a sketch still being drawn is kept as drawn so far, so closing the app does not lose it */ ...(this.params?.length ? { params: this.params.map((p) => ({ ...p })) } : {}), ...(this.cam ? { cam: JSON.parse(JSON.stringify(this.cam, (k, v) => (k === 'result' ? undefined : v))) } : {}), ...(this.drawing ? { drawing: JSON.parse(JSON.stringify(this.drawing)) } : {}), ...(this.notes ? { notes: this.notes } : {}), ...(this.versions?.length ? { versions: this.versions } : {}), ...this.picturesJSON() }; }
   /** The pictures a sketch of this part or of one of its saved versions still uses (a deleted one is dropped at the next save). */
   picturesJSON() { const all = this.pictures || {}; if (!Object.keys(all).length) return {}; const used = new Set(); const scan = (fs) => { for (const f of fs || []) for (const q of f?.p?.data?.pics || []) used.add(q.pic); }; scan(this.features); const live = this.liveSketch?.(); for (const q of live?.data?.pics || []) used.add(q.pic); for (const v of this.versions || []) scan(v.json?.features); const out = {}; for (const id of used) if (all[id]) out[id] = all[id]; return Object.keys(out).length ? { pictures: out } : {}; }
   /** The part with the solids of its last save, for the copies kept on this device (recent documents, the session): opening those is quick too. */

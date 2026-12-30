@@ -35,6 +35,8 @@ import { Sketch, REL_NAMES } from './sketch/sketch.js';
 import { drawSketch, hitSketch, scr, glyphFor, relGlyph, setRelRedraw, dimText, drawDim, caught } from './sketch/draw.js';
 import { makeSnapper, Sketch3DLineTool, PasteTool } from './sketch/tools.js';
 import { PictureTool } from './sketch/picturetool.js';
+import { FONT_LIST } from './sketch/textfonts.js';
+import { importFontFiles, pickFonts, removeFont, loadOwnFonts } from './ui/fontimport.js';
 import { makeClip, clipText, parseClip, pasteClip } from './sketch/clip.js';
 import { writeClip, readClip, keptText } from './ui/clipboard.js';
 import { computeRegions, regionAt } from './sketch/regions.js';
@@ -95,8 +97,9 @@ export class App {
     si.addEventListener('input', () => { const q = si.value.trim().toLowerCase(); sr.innerHTML = ''; if (!q) { sr.classList.add('hidden'); return; } const hits = Object.entries(this.commands).filter(([, c]) => c.label && c.label.toLowerCase().includes(q) && !c.hiddenFromSearch).slice(0, 14); for (const [id, c] of hits) { const d = document.createElement('div'); d.className = 'sr'; d.innerHTML = `${icon(c.icon, 16)}<span>${c.label}</span><small>${c.group || ''}</small>`; d.onmousedown = (e) => { e.preventDefault(); sr.classList.add('hidden'); si.value = ''; this.run(id); }; sr.appendChild(d); } sr.classList.toggle('hidden', !hits.length); });
     si.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { const f = sr.querySelector('.sr'); if (f) f.dispatchEvent(new MouseEvent('mousedown')); } if (e.key === 'Escape') { si.value = ''; sr.classList.add('hidden'); si.blur(); } });
     si.addEventListener('blur', () => setTimeout(() => sr.classList.add('hidden'), 150));
+    loadOwnFonts();
     document.getElementById('fileinput').addEventListener('change', (e) => this.openFile(e.target.files[0]));
-    document.getElementById('stepinput').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) this.importStep(f, false); }); document.getElementById('dxfinput').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) this.importDxf(f, false); });
+    document.getElementById('stepinput').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) this.importStep(f, false); }); document.getElementById('stlinput').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) this.importStl(f, false); }); document.getElementById('dxfinput').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) this.importDxf(f, false); });
     const keepNow = () => { this.autosave(); return this.docs?.writeSession(); }; window.cad2dKeepNow = keepNow; // the iPad and Mac apps can close without warning: keep everything the moment the app goes to the background
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keepNow(); }); window.addEventListener('pagehide', keepNow);
     window.addEventListener('beforeunload', (e) => { keepNow(); if (this.doc.dirty && this.doc.fileHandle) { e.preventDefault(); e.returnValue = ''; } });
@@ -966,11 +969,11 @@ export class App {
         restartKernel().then(() => { for (const x of this.docs?.list || []) { const d = x?.doc || x; if (d) d.dropBuilds?.(); } this.doc.dropBuilds?.(); if (this.pmFeature === F) { this.baseCtx = this.doc.rebuild(F.index); this.ctx = this.baseCtx; } }).catch((e) => console.warn('kernel restart', e)).finally(() => { this._kernelFresh = false; if (this.pmFeature === F) this.preview(true); });
         return;
       }
-      this.pm.setError(err); this.pm.setWarning(err ? null : ctx.warnings.get(F.uid) || null); this.pmFeature.lastError = err; this.pmFeature.previewCtx = ctx;
+      this.pm.setError(err); this.pm.setWarning(err ? null : ctx.warnings.get(F.uid) || null); this.pm.setNote(err ? null : ctx.notes.get(F.uid) || null); this.pmFeature.lastError = err; this.pmFeature.previewCtx = ctx;
       const showResult = this.pm.cfg.detailed || ['mod', 'pattern', 'ref', 'curve'].includes(F.def.kind) || ctx.lightShown; /* a light stand-in (the Thread's cosmetic lines) leaves the body as it was: show it */
       this.previewCtx = err ? this.baseCtx : showResult ? ctx : this.baseCtx;
       this.updateScene(this.previewCtx);
-      const tools = !err && !showResult ? ctx.tools.get(F.uid) || [] : []; this.vp.setPreview(tools.flatMap((t) => (t.op === 'subtract' ? this.cutPreview(t.geom) : [{ geom: t.geom, kind: 'boss' }])));
+      const tools = !err && !showResult ? ctx.tools.get(F.uid) || [] : []; this.vp.setPreview(tools.flatMap((t) => (t.op === 'subtract' ? this.cutPreview(t.geom) : [{ geom: t.geom, kind: 'boss' }])).concat(this._marks(F)));
       this.redraw();
     };
     if (immediate) go(); else this._pvT = setTimeout(go, 90);
@@ -1011,7 +1014,7 @@ export class App {
   /** A panel's feature tried in the document's worker, noted on the panel so closing it can drop it (_dropTrials). */
   /** The panel's feature as it will be added: with the number and the name OK gives it, so what the worker makes for the preview is used again for OK and the rebuild (doc.js tryStep). */
   _panelFeat(F) { const p = JSON.parse(JSON.stringify(F.p)); return { uid: F.uid, type: F.type, name: F.editFeat?.name || this.doc.peekName(this._nameBase(F)), p }; }
-  _nameBase(F) { return F.type === 'hole' ? holeBase(F.p) : F.def.title.replace(/\s/g, ''); }
+  _nameBase(F) { return F.type === 'hole' ? holeBase(F.p) : F.def.base || F.def.title.replace(/\s/g, ''); }
   _panelTrial(F, feat, opts) { const W = this._docWorker(this.doc); const p = W.trial(this.doc, F.index, feat, opts); const T = (F.trials ||= new Map()); T.set(p.id, W); const end = () => T.delete(p.id); p.then(end, end); return p; }
   /** OK in the worker takes as long as the feature does: after a second a box says so, with Cancel (the panel stays open). */
   _okBegin(F, feat) {
@@ -1037,12 +1040,14 @@ export class App {
       if (r.flipped) { F.p.rev1 = r.rev1; this.pm.render(); window.cad2dLog?.('cut-extrude: the sketch faces away from the part, so the cut starts reversed'); }
       if (trySide) F.sideTried = true;
       if (F.again && r.err) return; /* about values changed since: the newest are tried next */
-      clearTimeout(F.noteT); this.pm.setError(r.err); this.pm.setWarning(r.err ? null : r.warning || null); F.lastError = r.err; F.lastWarning = r.err ? null : r.warning || null; F.previewCtx = r.result || null;
+      clearTimeout(F.noteT); this.pm.setError(r.err); this.pm.setWarning(r.err ? null : r.warning || null); this.pm.setNote(r.err ? null : r.note || null); F.lastError = r.err; F.lastWarning = r.err ? null : r.warning || null; F.previewCtx = r.result || null;
       this.previewCtx = r.err ? this.baseCtx : r.result || this.baseCtx;
-      this.updateScene(this.previewCtx); this.vp.setPreview(!r.err && !r.showResult ? r.shapes || [] : []); this.redraw();
+      this.updateScene(this.previewCtx); this.vp.setPreview((!r.err && !r.showResult ? r.shapes || [] : []).concat(this._marks(F))); this.redraw();
     }, (e) => { if (e?.cancelled) return; console.warn('build worker:', e); this.workerFallbacks = (this.workerFallbacks || 0) + 1; if (this.pmFeature === F) this.pm.setError(`Preview failed: ${e.message}`); })
       .finally(() => { F.busy = false; if (F.again && this.pmFeature === F) { F.again = false; this._previewInWorker(F); } });
   }
+  /** What a feature draws on the part while its panel is open (Check and Repair: the faults, in red), worked out once for the part it starts from. */
+  _marks(F) { if (!F.def.marks || !this.baseCtx) return []; const key = JSON.stringify(F.p.bodies || []); if (F.marksOf !== this.baseCtx || F.marksKey !== key) { F.marksOf = this.baseCtx; F.marksKey = key; try { F.marks = F.def.marks(this.baseCtx, F.p); } catch (e) { console.warn(e); F.marks = null; } } return F.marks?.length ? [{ marks: F.marks }] : []; }
   cutPreview(tool) { return cutPreviewMeshes(this.baseCtx?.bodies, tool); }
   closePM() { if (this.pm.open) { if (this.cmdPM) { const C = this.cmdPM; this.cmdPM = null; C.cancel && C.cancel(); } if (this.pmFeature) this._dropTrials(this.pmFeature); this.pmFeature = null; this.pm.close(); this.previewCtx = null; this.vp.setPreview([]); } }
   /** open a PM for a non-feature command (sketch tools with selections, dialogs) */
@@ -1440,6 +1445,11 @@ export class App {
       const tri = bodies.filter((b) => !b.brep).length, how = `Imported ${bodies.length} bod${bodies.length === 1 ? 'y' : 'ies'} from ${file.name}`; if (tri && kernel()) { window.cad2dLog?.(`${file.name}: ${tri} of ${bodies.length} bodies have no exact solid`); toast(`${how}. ${tri === bodies.length ? 'The exact engine could not read it' : `The exact engine could not read ${tri} of them`}, so the shape is approximate.`, 9000); } else toast(how);
     } catch (e) { console.warn(e); alertBox('Import STEP', `Unable to import ${file.name}: ${e.message}`, 'error'); }
   }
+  /** STL → Imported feature, after its window (ui/stlimport.js). asNew as above. */
+  async importStl(file, asNew) { const { importStl } = await import('./ui/stlimport.js'); return importStl(this, file, asNew); }
+  /** The user's own fonts for Sketch Text (ui/fontimport.js). pm: the text panel that asked; it then uses the new font. */
+  async importFont(pm, files = null) { const cfg = pm?.cfg, F = files ? await importFontFiles(files) : await pickFonts(); if (F && cfg?.title === 'Sketch Text' && pm.cfg === cfg) pm.change('font', F); return F; }
+  async removeFont(pm) { const cfg = pm.cfg, name = pm.p.font; if (!await removeFont(name)) return; if (this.lastTextFont === name) this.lastTextFont = null; if (pm.cfg !== cfg) return; if (this.tool?.p === pm.p) pm.change('font', FONT_LIST[0].name); else pm.render(); /* a text already made keeps its letters and its font's name */ }
   /** DXF → a sketch, after its window (ui/dxfimport.js). asNew: a new part (File > Open); otherwise into this part. */
   async importDxf(file, asNew) { const { importDxf } = await import('./ui/dxfimport.js'); return importDxf(this, file, asNew); }
   /** History: a saved version opens as a new part beside this one, with no file of its own, so nothing is changed until it is saved. */
@@ -1494,7 +1504,7 @@ export class App {
     const B = d?._openBox; if (!B) return; d._openBox = null; clearInterval(B.iv); B.el.remove(); d._openMs = performance.now() - B.t0; /* Performance Evaluation: how long opening took to build the part */
     if (zoom && d === this.doc) this.vp.zoomToFit(this.fitBox());
   }
-  async openFile(file, handle = null, serverFile = null) { if (!file) return; document.getElementById('fileinput').value = ''; if (/\.(step|stp)$/i.test(file.name)) { this.importStep(file, true); return; } if (/\.(dxf|dwg)$/i.test(file.name)) return this.importDxf(file, true); const name = file.name.replace(/\.(2dcad|2dasm|json)$/i, ''); const already = this.docs.findOpen(name, handle); if (already) { this.docs.activate(already); if (serverFile && already.fileName === file.name) { already.serverFile = serverFile; this.docs.saveSession(); toast(`${name} is linked to its file: Save now writes to it`); } else if (handle && !already.fileHandle && already.fileName === file.name) { already.fileHandle = handle; this.docs.saveSession(); toast(`${name} is linked to its file: Save now writes to it`); } else toast(`${name} is already open`); return; } file.text().then(async (t) => { try { const d = docFromJSON(JSON.parse(t)); d.name = name; d.fileHandle = handle; d.serverFile = serverFile; d.fileName = file.name; d.dirty = false; await this.preRebuild(d); this.docs.add(d); this.vp.zoomToFit(this.fitBox()); this.docs.noteRecent(d); } catch (e) { alertBox('Open', `Unable to open ${file.name}: ${e.message}`, 'error'); } }).catch((e) => alertBox('Open', `Unable to read ${file.name}: ${e.message}`, 'error')); }
+  async openFile(file, handle = null, serverFile = null) { if (!file) return; document.getElementById('fileinput').value = ''; if (/\.(step|stp)$/i.test(file.name)) { this.importStep(file, true); return; } if (/\.(dxf|dwg)$/i.test(file.name)) return this.importDxf(file, true); if (/\.stl$/i.test(file.name)) return this.importStl(file, true); if (/\.(ttf|otf|ttc|otc|woff2?)$/i.test(file.name)) return this.importFont(this.pm, [file]); const name = file.name.replace(/\.(2dcad|2dasm|json)$/i, ''); const kind = /\.2dasm$/i.test(file.name) ? 'assembly' : /\.2dcad$/i.test(file.name) ? 'part' : null; const already = this.docs.findOpen(name, handle, kind); if (already) { const { same, here, there } = await this.docs.sameFile(already, file, handle, serverFile); this.docs.activate(already); /* another file of that name is never linked to the open document: Save would write over it */ if (!same) { alertBox('Open', `Another ${already.isAssembly ? 'assembly' : 'part'} called <b>${esc(name)}</b> is already open${here ? `, from <span style="word-break:break-all">${esc(here)}</span>` : already.fileName ? '' : ' and is not saved in a file yet'}.<br><br>${there ? `<span style="word-break:break-all">${esc(there)}</span>` : 'The file you chose'} was not opened. Close the open one first, or save it under another name.`); return; } if (serverFile && !already.serverFile) { already.serverFile = serverFile; this.docs.saveSession(); toast(`${name} is linked to its file: Save now writes to ${there ? esc(there) : 'it'}`, 6000); } else if (handle && !already.fileHandle) { already.fileHandle = handle; this.docs.saveSession(); toast(`${name} is linked to its file: Save now writes to it`); } else toast(`${name} is already open`); return; } file.text().then(async (t) => { try { const d = docFromJSON(JSON.parse(t)); d.name = name; d.fileHandle = handle; d.serverFile = serverFile; d.fileName = file.name; d.fileSig = partSig(JSON.parse(t)); d.dirty = false; await this.preRebuild(d); this.docs.add(d); this.vp.zoomToFit(this.fitBox()); this.docs.noteRecent(d); } catch (e) { alertBox('Open', `Unable to open ${file.name}: ${e.message}`, 'error'); } }).catch((e) => alertBox('Open', `Unable to read ${file.name}: ${e.message}`, 'error')); }
   /**
    * Evaluate > Performance Evaluation (as in SOLIDWORKS): which features cost the time and the memory. Every feature's last build is
    * timed by the part itself (doc.js buildFeature); Rebuild All and Measure builds every feature again so all the numbers are fresh.

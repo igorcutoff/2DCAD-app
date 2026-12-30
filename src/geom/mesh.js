@@ -1108,6 +1108,17 @@ function rollingBall(T, frames, r, convex, closed) {
   }
   return { list: out, oversize };
 }
+/** The triangles of a flat outline (its points in 3D), with every point of it in a triangle that has an area. A point lying exactly on a straight line between its neighbours is left out, or gets a triangle of no area that is dropped; the walls still have the point, so the cutter was not closed there: Manifold refused it, and the older boolean sometimes left open sides (2026-12-28). */
+function closedCap(tris, ring) {
+  const m = ring.length, u = new THREE.Vector3(), w = new THREE.Vector3(); let T = tris.filter((t) => { u.subVectors(ring[t[1]], ring[t[0]]); w.subVectors(ring[t[2]], ring[t[0]]); const L = Math.max(u.lengthSq(), w.lengthSq(), ring[t[1]].distanceToSquared(ring[t[2]])); return u.cross(w).length() > L * 1e-7; });
+  const inUse = new Set(T.flat());
+  for (let j = 0; j < m; j++) { if (inUse.has(j)) continue;
+    /* the side of the cap this point lies on runs between the nearest points in use before and after it */
+    let a = j, b = j; do a = (a + m - 1) % m; while (!inUse.has(a) && a !== j); do b = (b + 1) % m; while (!inUse.has(b) && b !== j);
+    const i = T.findIndex((t) => t.includes(a) && t.includes(b)); if (i < 0) continue; /* only one triangle has it: it is on the outline */
+    const t = T[i]; T = [...T.slice(0, i), t.map((x) => (x === b ? j : x)), t.map((x) => (x === a ? j : x)), ...T.slice(i + 1)]; inUse.add(j); }
+  return T;
+}
 /**
  * Build a cutter (convex edge) or filler (concave edge) along an edge or a tangent-continuous chain
  * of edges ([{edge, rev}], ordered end to start). One continuous sweep: no overlapping end extensions
@@ -1148,7 +1159,13 @@ export function edgeBlendTool(T, chain, kind, p, fid) {
     const C = p.corner?.[which]; if (C) return { i, q: C.clone().addScaledVector(endOut[which], eps), n: endOut[which].clone(), side: -1, out: endOut[which].clone(), v }; /* a hair past the ball centre, so it overlaps the corner piece rather than meeting it exactly */ // a rounded corner takes over from the ball's centre on: stop there
     for (const e of T.edges) { if (e.closed) continue; if (e.pts[0].distanceTo(v) < 1e-4 || e.pts[e.pts.length - 1].distanceTo(v) < 1e-4) for (const f of e.faces) if (f !== F.f1 && f !== F.f2 && f !== -1) around.add(f); }
     if (around.size !== 1) return null; const S = faceSurface(T, [...around][0]); const h = S && onSurface(S, v); if (!h) return null;
-    const side = h.n.dot(inside.clone().sub(h.q)); if (Math.abs(side) < 1e-6) return null; return { i, q: h.q, n: h.n, side: Math.sign(side), out: i === 0 ? F.t.clone().negate() : F.t.clone(), v };
+    const side = h.n.dot(inside.clone().sub(h.q)); if (Math.abs(side) < 1e-6) return null;
+    /* A cutter in a mesh body (an STL) ending on a face that looks out into the air goes a hair past it: such a face is never quite flat, and a cutter ending in it left a skin standing at the end of the fillet (reported 2026-12-28) */
+    if (p.past && convex && h.n.dot(endOut[which]) > 0) { /* measured from the edge's own end, over the triangles near it: a bumpy face's plane can lie well off there */
+      let far = 0; const near = size * 2.5, most = Math.max(0.05, size * 0.25), tri = new THREE.Triangle(), x = new THREE.Vector3(), up = (y) => { const d = h.n.dot(y) - h.n.dot(v); if (d > far && d <= most) far = d; };
+      for (let t = 0; t < T.tv.length / 3; t++) { if (T.fattr[t * 3] !== [...around][0]) continue; tri.set(T.verts[T.tv[t * 3]], T.verts[T.tv[t * 3 + 1]], T.verts[T.tv[t * 3 + 2]]); tri.closestPointToPoint(v, x); if (!(x.distanceTo(v) < near)) continue; up(x); for (const y of [tri.a, tri.b, tri.c]) if (y.distanceTo(v) < near) up(y); }
+      h.q.copy(v).addScaledVector(h.n, far + 1e-3); }
+    return { i, q: h.q, n: h.n, side: Math.sign(side), out: i === 0 ? F.t.clone().negate() : F.t.clone(), v, reach: S.planar || (convex && h.n.dot(endOut[which]) > 0) };
   });
   if (!closed) { frames[0].p.addScaledVector(frames[0].t, -ext); frames[n - 1].p.addScaledVector(frames[n - 1].t, ext); }
   const s = convex ? 1 : -1;
@@ -1186,13 +1203,15 @@ export function edgeBlendTool(T, chain, kind, p, fid) {
     /* rings wholly past the plane would all fold onto it as one: keep only the first of them (it becomes the flat end), flatten the parts of the others that cross */
     const order = E.i === 0 ? rings.map((_, i) => i) : rings.map((_, i) => rings.length - 1 - i); let capped = false;
     for (let o = order.length - 1; o >= 0; o--) { const i = order[o]; if (frames[i].p.distanceTo(E.v) > reach + size * 3) continue; const all = rings[i].every((x) => beyond(x) !== 0); if (all) { if (capped) keep[i] = false; else capped = true; } }
-    rings.forEach((ring, i) => { if (!keep[i] || frames[i].p.distanceTo(E.v) > reach + size * 3) return; for (const x of ring) { const d = beyond(x); if (d) x.addScaledVector(E.out, -d / k); } }); }
+    rings.forEach((ring, i) => { if (!keep[i] || frames[i].p.distanceTo(E.v) > reach + size * 3) return; for (const x of ring) { const d = beyond(x); if (d) x.addScaledVector(E.out, -d / k); } });
+    /* and the end itself comes all the way to the face: on a slanted face the far side of a wide section had not reached it, and a sliver was left beside the fillet */
+    const last = order.find((i) => keep[i]); if (E.reach && k * E.side < 0) for (const x of rings[last]) { const d = E.n.dot(x.clone().sub(E.q)); if (Math.sign(d) === E.side) x.addScaledVector(E.out, -d / k); } }
   frames = frames.filter((_, i) => keep[i]); rings = rings.filter((_, i) => keep[i]); n = frames.length; const m = rings[0].length; const mb = new MB(); const steps = closed ? n : n - 1;
   for (let i = 0; i < steps; i++) for (let j = 0; j < m; j++) { const i2 = (i + 1) % n, j2 = (j + 1) % m; mb.quad(rings[i][j], rings[i][j2], rings[i2][j2], rings[i2][j], fid); }
   if (!closed) for (const [ring, F] of [[rings[0], frames[0]], [rings[n - 1], frames[n - 1]]]) {
     const e1 = F.u1.clone(), e2 = F.t.clone().cross(e1).normalize(); const o = ring[0];
     const p2 = ring.map((q) => new THREE.Vector2(q.clone().sub(o).dot(e1), q.clone().sub(o).dot(e2)));
-    for (const t of THREE.ShapeUtils.triangulateShape(p2, [])) mb.tri(ring[t[0]], ring[t[1]], ring[t[2]], fid);
+    for (const t of closedCap(THREE.ShapeUtils.triangulateShape(p2, []), ring)) mb.tri(ring[t[0]], ring[t[1]], ring[t[2]], fid);
   }
   const g = mb.geometry(); fixOrientationPerFace(g); orient(g);
   return { geom: g, convex, setbacks: roll ? roll.list.filter((R) => R.inner).flatMap((R) => [{ q: R.T1, n: R.N1 }, { q: R.T2, n: R.N2 }]) : setbacks, /* the ball's own contacts are the better test; the straight-line points misread the ends of an edge that runs into a corner */ size, oversize: !!roll?.oversize, endOut, /* a straight chamfer's two end outlines: the same cutter can be made as an exact solid (kernel.js prismExact) */ ends: kind === 'chamfer' && !closed && rings.length === 2 ? rings : null, fid };

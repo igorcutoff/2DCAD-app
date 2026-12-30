@@ -27,6 +27,7 @@ import { packMoves } from '../cam/pathworker.js';
 import { packBuild, packValue } from '../doc/pack.js';
 import { FEATURES, cutOtherSide, previewShapes, trialFeature, fillRevolveAxis } from '../doc/features.js';
 import { loadKernel, kernelMB, kernelBroken, restartKernel, exactFailures } from '../geom/kernel.js';
+import { loadManifold } from '../geom/manifold.js'; /* mesh booleans and the STL tab's tools: without it here, cuts in an STL part took the old slow way */
 import { projectBodies } from '../drawing/views.js';
 import { brepOf, useNative, nativeAborted, nativeStopped, stepWrite, stepRead, carefulMeasures } from '../geom/kernel.js';
 import { appEngine, engineInfo } from '../geom/native.js';
@@ -120,7 +121,7 @@ async function onEngine(d, m, work) {
 /** The solids the part's file held (m.seed), read once: its builds go on from them. */
 const docFor = (m) => { if (!m.share) return docOf(m); const d = partDocOf(m.key, m.part, m.json); if (m.drop) { d.dropBuilds(); m.drop = false; } return d; };
 async function seedOf(m) { if (!m.seed) return; const S = m.seed; m.seed = null; const d = docFor(m); if (m.share && (d._cache?.length || d._seed)) return; /* the part's own document here has its builds already */ d._seed = await readSolids(S); }
-const ready = self.name === 'cam' ? null : loadKernel(); /* a worker started for toolpaths only (cam/pathworker.js, plan 5.4.1) needs no geometry engine */
+const ready = self.name === 'cam' ? null : Promise.all([loadKernel(), loadManifold()]); /* a worker started for toolpaths only (cam/pathworker.js, plan 5.4.1) needs no geometry engine */
 let queue = Promise.resolve();
 /* Progress and Cancel for a build: the part is built one feature at a time (PartDoc.rebuildSteps); about every quarter second
    the worker says which feature it is on ('progress') and lets messages in, so a 'cancel' for this build stops it before
@@ -207,7 +208,7 @@ function tryFeature(m) {
     const put = (k, R) => { out[k] = R.data; transfer.push(...R.transfer); };
     if (m.wantBase) put('base', packBuild(base, { topo: true, display: true }));
     if (err && m.trySide && f.type === 'cutExtrude' && f.p.sketch && /does not intersect the model/.test(err)) { const c2 = cutOtherSide(base, f); if (c2) { ctx = c2; err = null; out.flipped = true; out.rev1 = f.p.rev1; } } /* a new cut whose sketch faces away from the part starts reversed (as on the page) */
-    out.err = err; out.warning = err ? null : ctx.warnings.get(f.uid) || null;
+    out.err = err; out.warning = err ? null : ctx.warnings.get(f.uid) || null; out.note = err ? null : ctx.notes.get(f.uid) || null;
     out.showResult = !!(m.detailed || ['mod', 'pattern', 'ref', 'curve'].includes(def.kind) || ctx.lightShown);
     if (!err && d.color) for (const b of ctx.bodies) b.color = d.color;
     if (!err && !m.validate) { if (out.showResult) put('result', packBuild(ctx, { topo: true, display: true })); else put('shapes', packValue(previewShapes(base, ctx, f.uid))); }

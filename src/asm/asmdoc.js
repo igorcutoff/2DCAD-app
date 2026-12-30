@@ -208,10 +208,12 @@ export class AssemblyDoc {
     this.dropData(key); this.xrefMates(key);
     return this.refreshMates();
   }
+  /** What part `key`'s own file held when it was last read or written here (not kept in the file). Save compares it, so a change made in that file by something else is never written over without asking. */
+  noteDisk(key, sig) { (this.diskSig ||= new Map()).set(key, sig); }
   /** The part as its own file has it now (read when the assembly opens or comes back to the front). No undo step: the file is where the part lives. Returns true when it changed. */
   loadPartFile(key, json) {
     const e = this.parts[key]; if (!e) return false; const j = JSON.parse(JSON.stringify({ ...json, solids: undefined })); const versions = j.versions; delete j.versions; if (versions) e.versions = versions; if (json.solids) this.solids.set(key, { S: json.solids, file: true, sig: partSig(j) }); else if (this.solids.has(key)) this.solids.get(key).file = false;
-    e.fileSig = partSig(j); delete e.unsaved; const was = e.missing; delete e.missing; if (e.json && JSON.stringify(e.json) === JSON.stringify(j)) { if (was) { this._bake = new Map(); this._fid = new Map(); this._nextFid = 4096; this.refreshMates(); } return !!was; }
+    e.fileSig = partSig(j); this.noteDisk(key, e.fileSig); delete e.unsaved; const was = e.missing; delete e.missing; if (e.json && JSON.stringify(e.json) === JSON.stringify(j)) { if (was) { this._bake = new Map(); this._fid = new Map(); this._nextFid = 4096; this.refreshMates(); } return !!was; }
     if (e.json) this.noteEdgeFaces(key); e.json = j; this.dropData(key); this._bake = new Map(); this._fid = new Map(); this._nextFid = 4096; this.refreshMates(); return true;
   }
   /** A part changed: it is built again, and so is every part whose sketches refer to other parts (they may refer to this one). */
@@ -221,7 +223,7 @@ export class AssemblyDoc {
   /** The parts as "has it really changed?" sees them (ui/documents.js fingerprint). A part that is as its own file has it is only its link: the file is read after the assembly was marked as opened, and that made it ask to save at every close (Windows 22b). Any other part counts whole. */
   partsPrint() {
     return Object.fromEntries(Object.entries(this.parts).map(([k, e]) => {
-      const { json, versions, fileSig, edited, unsaved, ...link } = e; const linked = e.file?.name || this.fileHandles?.get(k);
+      const { json, versions, fileSig, edited, unsaved, ...link } = e; const linked = e.file?.name || this.fileHandles?.get(k); if (link.file) { link.file = { ...link.file }; delete link.file.rel; } /* where it is from the assembly: worked out at each Save */
       return [k, linked && (json ? fileSig && partSig(json) === fileSig : !unsaved) ? link : e];
     }));
   }
@@ -230,7 +232,7 @@ export class AssemblyDoc {
     const j = this.toJSON(); const parts = {};
     for (const [k, e] of Object.entries(this.parts)) {
       const linked = e.file?.name || this.fileHandles?.get(k);
-      parts[k] = linked ? { key: k, name: e.name, source: e.source, file: { name: e.file?.name || this.fileHandles.get(k).name, ...(e.file?.token ? { token: e.file.token } : {}) }, ...(e.fileSig ? { fileSig: e.fileSig } : {}), ...(e.unsaved && e.json ? { json: e.json, unsaved: true } : {}) } : { key: k, name: e.name, source: e.source, json: e.json, ...(e.virtual ? { virtual: true } : {}) };
+      parts[k] = linked ? { key: k, name: e.name, source: e.source, file: { name: e.file?.name || this.fileHandles.get(k).name, ...(e.file?.token ? { token: e.file.token } : {}), ...(e.file?.rel != null ? { rel: e.file.rel } : {}) }, ...(e.fileSig ? { fileSig: e.fileSig } : {}), ...(e.unsaved && e.json ? { json: e.json, unsaved: true } : {}) } : { key: k, name: e.name, source: e.source, json: e.json, ...(e.virtual ? { virtual: true } : {}) };
     }
     j.parts = parts;
     /* the finished solids of the parts that have none in a file of their own, so the assembly opens without building them (plan 5.2) */

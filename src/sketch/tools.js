@@ -1,6 +1,6 @@
 // Interactive sketch tools with inference snapping. Tools edit the live sketch of app.edit.
 import { textLoops } from './textoutline.js';
-import { FONT_LIST, DEFAULT_FONT, fontsReady, outlineText } from './textfonts.js';
+import { FONT_LIST, DEFAULT_FONT, fontsReady, outlineText, fontNames, ownFonts, hasFont, missingLetters } from './textfonts.js';
 import { v2, TAU, rad, deg, circleFrom3, ccwSweep, normAngle, projectPointLine, segSeg, fmt } from '../util/math.js';
 import { hitSketch, scr, caught } from './draw.js';
 import { trimAt, extendAt, splitAt, paramOf, intersections, dropExtentRels, convertEdge } from './ops.js';
@@ -445,18 +445,27 @@ export class PointTool extends Tool { constructor(app) { super(app); this.name =
 /** Mirror (it then runs to the left of its start point) and turn outlines about the start point; angles count anticlockwise. */
 export function turnText(loops, o = {}) { const a = rad(o.angle || 0), c = Math.cos(a), s = Math.sin(a), m = o.mirror ? -1 : 1; if (m === 1 && !o.angle) return loops; const out = loops.map((l) => l.map(([x, y]) => [m * x * c - y * s, m * x * s + y * c])); return m === -1 ? out.map((l) => l.reverse()) : out; }
 /** Outlines for text settings: { text, h, font, bold, italic, mirror, angle }. onLoaded runs if the font had to load first. */
-export function textOutlines(P, onLoaded) { const fonts = fontsReady(P.font || DEFAULT_FONT, P.bold, onLoaded); return turnText(fonts?.length ? outlineText(fonts, P.text, P.h, P) : textLoops(P.text, P.h, P), P); }
-export { FONT_LIST };
+export function textOutlines(P, onLoaded) { const fonts = fontsReady(P.font || DEFAULT_FONT, P.bold, onLoaded, P.italic); return turnText(fonts?.length ? outlineText(fonts, P.text, P.h, P) : textLoops(P.text, P.h, P), P); }
+export { FONT_LIST, hasFont };
+/** The font box of the Sketch Text panels: its names are read at each drawing, so a font just imported is there. */
+export const fontField = (p) => ({ type: 'combo', key: 'font', get options() { return fontNames(p.font); }, label: 'Font' });
+/** Import Font and Remove Font, under the text's own settings. */
+export const fontGroup = (app) => ({ title: 'My Fonts', fields: [
+  { type: 'info', text: (q) => `The font ${String(q.font).replace(/[&<>]/g, '')} is not on this device. The letters stay as they are until you import it or choose another font.`, when: (q) => !hasFont(q.font) },
+  { type: 'button', label: 'Import Font...', action: (q, pm) => app.importFont(pm) },
+  { type: 'button', label: 'Remove Font...', when: (q) => ownFonts().includes(q.font), action: (q, pm) => app.removeFont(pm) } ] });
+/** Says which typed letters the font does not have (they would come out empty or as boxes). */
+export function sayMissing(app, P) { const fonts = fontsReady(P.font || DEFAULT_FONT, P.bold, null, P.italic); const L = Array.isArray(fonts) && fonts.length ? missingLetters(fonts, P.text) : []; const k = P.font + L.join(''); if (L.length && app._saidMissing !== k) app.toast(`The font ${P.font || DEFAULT_FONT} has no letter for: ${L.slice(0, 12).join(' ')}`); app._saidMissing = L.length ? k : null; }
 export class TextTool extends Tool {
-  constructor(app) { super(app); this.name = 'Sketch Text'; this.icon = 'text'; this.p = { text: '', h: 5, bold: false, italic: false, font: app.lastTextFont || DEFAULT_FONT, mirror: false, angle: 0 }; this.cur = null; this.outlines(); }
+  constructor(app) { super(app); this.name = 'Sketch Text'; this.icon = 'text'; this.p = { text: '', h: 5, bold: false, italic: false, font: app.lastTextFont && hasFont(app.lastTextFont) ? app.lastTextFont : DEFAULT_FONT, mirror: false, angle: 0 }; this.cur = null; this.outlines(); }
   /** The letters' outlines: from the chosen font once its files have loaded, and until then a traced stand-in. */
   outlines() { this.app.lastTextFont = this.p.font; return textOutlines(this.p, () => { this.loopKey = null; this.app.redraw(); }); }
-  pm() { return { title: 'Sketch Text', icon: 'text', focusText: true, values: this.p, message: 'Type the text. It shows on the sketch plane: tap or click where you want it, or drag it there and let go.', schema: () => [{ title: 'Text', fields: [{ type: 'text', key: 'text', multiline: true, placeholder: 'Type here' }, { type: 'combo', key: 'font', options: FONT_LIST.map((f) => f.name), label: 'Font' }, { type: 'check', key: 'bold', label: 'Bold' }, { type: 'check', key: 'italic', label: 'Italic' }, { type: 'check', key: 'mirror', label: 'Mirror right to left' }, { type: 'num', key: 'h', unit: 'mm', icon: 'text', min: 0.01, label: 'Height:' }, { type: 'num', key: 'angle', unit: 'deg', label: 'Angle:' }] }] }; }
+  pm() { return { title: 'Sketch Text', icon: 'text', focusText: true, values: this.p, message: 'Type the text. It shows on the sketch plane: tap or click where you want it, or drag it there and let go.', schema: () => [{ title: 'Text', fields: [{ type: 'text', key: 'text', multiline: true, placeholder: 'Type here' }, fontField(this.p), { type: 'check', key: 'bold', label: 'Bold' }, { type: 'check', key: 'italic', label: 'Italic' }, { type: 'check', key: 'mirror', label: 'Mirror right to left' }, { type: 'num', key: 'h', unit: 'mm', icon: 'text', min: 0.01, label: 'Height:' }, { type: 'num', key: 'angle', unit: 'deg', label: 'Angle:' }] }, fontGroup(this.app)] }; }
   /** The press only moves the preview; the text goes down when it is released, so a finger or Pencil can drag it into place first. */
   down(sx, sy) { const s = this.snap(sx, sy); if (s) { this.cur = s.q; this.lastSnap = s; } this.pressed = true; this.app.redraw(); }
   move(sx, sy) { const s = this.snap(sx, sy); if (s) { this.cur = s.q; this.lastSnap = s; } this.app.redraw(); }
   up(sx, sy) { if (!this.pressed) return; this.pressed = false; const s = this.snap(sx, sy); if (!s) return; if (!this.p.text.trim()) { this.app.toast('Type the text first'); return; } const sk = this.sk; this.place(s.q, s); }
-  place(q, s) { const sk = this.sk; const o = { bold: this.p.bold, italic: this.p.italic, font: this.p.font, mirror: this.p.mirror, angle: this.p.angle }; sk.addText(s ? pointFromSnap(sk, s) : sk.addPoint(...q), this.p.text, this.p.h, { ...o, loops: this.outlines() }); /* its start stays attached to the point or line it snapped to */ this.commit('Text'); this.p.text = ''; this.app.pm.render(); this.app.redraw(); } // placed: the preview must not linger on top of it
+  place(q, s) { const sk = this.sk; const o = { bold: this.p.bold, italic: this.p.italic, font: this.p.font, mirror: this.p.mirror, angle: this.p.angle }; sk.addText(s ? pointFromSnap(sk, s) : sk.addPoint(...q), this.p.text, this.p.h, { ...o, loops: this.outlines() }); /* its start stays attached to the point or line it snapped to */ sayMissing(this.app, this.p); this.commit('Text'); this.p.text = ''; this.app.pm.render(); this.app.redraw(); } // placed: the preview must not linger on top of it
   /** The green check with text still typed: it goes where the preview shows it, rather than being lost. */
   finish() { const q = this.spot(); if (q && this.p.text.trim()) this.place(q, this.cur ? this.lastSnap : null); }
   /** Where the preview sits before the pointer has been anywhere: the upper part of the view, clear of the on-screen keyboard. */

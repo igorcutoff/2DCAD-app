@@ -19,9 +19,11 @@ export function serverFilesReady() {
   return known;
 }
 export const serverOpen = () => post('open');
+/** The file in an answer of open, read or near: its text, or its bytes (`data`, base64) when it is not text (an STL). */
+export const fileOf = (r) => new File([r.data != null ? Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0)) : r.text], r.name);
 export const serverRead = (token) => post('read', { token });
-/** A part of an assembly by name in the assembly's own folder (the assembly's own file token): { name, text, token }. */
-export const serverNear = (token, name) => post('near', { token, name });
+/** A part of an assembly by name in the assembly's own folder (the assembly's own file token): { name, text, token }. With `rel` ('sub/Nut.2dcad') only exactly there. */
+export const serverNear = (token, name, rel = null) => post('near', { token, name, ...(rel ? { rel } : {}) });
 /** Every file this app has a link to with this name (one token per file): { tokens }. */
 export const serverSameName = (name) => post('samename', { name });
 /** Shows a linked file in the Files app (iPad), Finder (Mac) or Explorer (Windows). */
@@ -29,7 +31,7 @@ export const serverReveal = (token) => post('reveal', { token });
 export const serverSave = (token, text) => post('save', { token, text });
 export const serverSaveAs = (name, ext, text) => post('saveas', { name, ext, text });
 /** The Save As window with every file type. Nothing is written yet: serverWriteBlob does that once the file is ready. */
-export const serverPick = (name, types) => post('pick', { name, ext: types[0].exts[0], types: types.map((t) => [t.label, t.exts.map((e) => `*${e}`).join(' ')]) });
+export const serverPick = (name, types) => post('pick', { name, ext: types[0].exts[0], types: types.map((t) => [t.label.replace(/ \(\*[^)]*\)$/, ''), /* the window adds the endings itself */ t.exts.map((e) => `*${e}`).join(' ')]) });
 const base64Of = (blob) => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result).split(',')[1] || ''); r.onerror = () => reject(r.error); r.readAsDataURL(blob); });
 export const serverWriteBlob = async (token, blob) => post('save', { token, data: await base64Of(blob) });
 /** iPad and Mac apps: a picture straight into the Photos library. */

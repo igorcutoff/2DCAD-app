@@ -1,7 +1,7 @@
 // Assembly mode UI: CommandManager commands, FeatureManager tree, Insert Components, Move/Rotate Component,
 // Mate PropertyManager, Interference Detection and Bill of Materials. Geometry and solving live in src/asm/.
-import { embeddedBrowser, savePartFileAs } from '../io/files.js';
-import { serverFilesReady, serverOpen, serverRead, serverSave, serverNear, serverSameName, nativeFolderSaves, nativePickFolder, nativeOpenMany } from '../io/localfiles.js';
+import { embeddedBrowser, savePartFileAs, fileChanged } from '../io/files.js';
+import { serverFilesReady, serverOpen, fileOf, serverRead, serverSave, serverNear, serverSameName, nativeFolderSaves, nativePickFolder, nativeOpenMany } from '../io/localfiles.js';
 import * as THREE from 'three';
 import { icon } from './icons.js';
 import { showMenu, dialog, alertBox, confirmBox, toast, attachTip } from './widgets.js';
@@ -12,6 +12,7 @@ import { PartDoc } from '../doc/doc.js';
 import { solveMates, rotationFreedom, movePose, xfPoint, clonePose, validTypes, defaultType, hasAlignment, qFromRotVec, qmul, MATE_TYPES, ADV_TYPES, mateComps, mateValid, mateProblem, symmetricPair, profilePair, widthInfo, entityWorld, hingeAxis, limitAngleOf, limitAngleRange, arcExcess } from '../asm/solver.js';
 import { fmt, rad } from '../util/math.js';
 import { refEnd, refDimNow } from '../asm/refdim.js';
+import { samePath, inFolder, relPath, joinRel } from '../util/paths.js';
 
 /** Which mate setting each PropertyManager box drives, so a formula typed there is kept with the mate. */
 const MATE_LINK = { distance: { distance: 'value' }, angle: { angle: 'value' }, limitDistance: { distance: 'value', min: 'min', max: 'max' }, limitAngle: { angle: 'value', min: 'min', max: 'max' }, width: { widthDim: 'value' }, path: { pathDist: 'value', pathPct: 'value' }, profileCenter: { offset: 'value' } };
@@ -27,7 +28,7 @@ export const ASM_TABS = {
   ],
   Evaluate: [[{ big: 'measure' }, { big: 'asmRefDim' }, { big: 'massProps' }, { big: 'sectionView' }], [{ big: 'asmInterference' }]],
 };
-export const ASM_OTHER_TABS = ['Layout', 'Sketch', 'Markup', 'CAM'];
+export const ASM_OTHER_TABS = ['Layout', 'Sketch', 'Markup', 'CAM', 'STL'];
 const ASM_OK = new Set(['new', 'open', 'save', 'saveAs', 'undo', 'redo', 'rebuild', 'selectTool', 'options', 'massProps', 'measure', 'sectionView', 'parameters', 'agentAccess']); /* Agent Access is for the whole program: the agent works on assemblies too */
 const MATE_LABEL = { coincident: 'Coincident', parallel: 'Parallel', perpendicular: 'Perpendicular', tangent: 'Tangent', concentric: 'Concentric', lock: 'Lock', distance: 'Distance', angle: 'Angle', profileCenter: 'Profile Center', symmetric: 'Symmetric', width: 'Width', path: 'Path Mate', coupler: 'Linear/Linear Coupler', limitDistance: 'Distance Limit', limitAngle: 'Angle Limit' };
 const MATE_ICON = { coincident: 'mateCoincident', parallel: 'mateParallel', perpendicular: 'matePerp', tangent: 'mateTangent', concentric: 'mateConcentric', lock: 'mateLock', distance: 'mateDistance', angle: 'mateAngle', profileCenter: 'mateProfile', symmetric: 'mateSymmetric', width: 'mateWidth', path: 'matePath', coupler: 'mateCoupler', limitDistance: 'mateLimitDistance', limitAngle: 'mateLimitAngle' };
@@ -159,7 +160,7 @@ export class AsmUI {
     const A = this.app, D = this.doc; const e = D.parts[c.part]; if (!e) return; if (!D.compOK(c)) { toast(`${e.file?.name || e.name} could not be found: right-click it and choose Locate File... first.`); return; }
     const open = A.docs.list.find((d) => d.asmLink?.asm === D && d.asmLink.key === c.part); if (open) { if (!quiet) delete open.inPlace; A.docs.activate(open); return; }
     const d = new PartDoc(); d.loadJSON({ ...JSON.parse(JSON.stringify({ ...e.json, versions: e.versions || [] })), solids: D.solidsOf(c.part)?.S }); /* its saved solids too: shown at once */ d.name = e.name; d.dirty = false; d.xref = (x) => D.resolveXref(x, new Set([c.part])); /* its references to other parts follow them */ /* with the file's saved versions, so Save keeps its History */
-    if (e.file?.token) { d.serverFile = { token: e.file.token, name: e.file.name }; d.fileName = e.file.name; } const h = D.fileHandles?.get(c.part); if (h) { d.fileHandle = h; d.fileName = h.name; }
+    if (e.file?.token) { d.serverFile = { token: e.file.token, name: e.file.name }; d.fileName = e.file.name; d.fileSig = D.diskSig?.get(c.part); } const h = D.fileHandles?.get(c.part); if (h) { d.fileHandle = h; d.fileName = h.name; }
     A.docs.mark(d); d.asmLink = { asm: D, key: c.part, print: d.savedPrint }; A.docs.add(d); if (quiet) return; A.vp.zoomToFit(A.fitBox());
     const n = D.components.filter((x) => x.part === c.part).length; toast(`Editing ${e.name} from ${D.name}. Your changes show in ${n > 1 ? `all ${n} instances` : 'the assembly'} when you go back to it (Window menu, or close this part).`, 6000);
   }
@@ -328,6 +329,7 @@ export class AsmUI {
       d.features.push({ uid: d.uid(), type: 'imported', name: d.nextName('Imported'), p: { source: file.name, bodies } });
       return { json: d.toJSON(), name: d.name, source: 'step' };
     }
+    if (/\.stl$/i.test(file.name)) { const { stlPart } = await import('./stlimport.js'); const d = await stlPart(file, 'Insert'); return d && { json: d.toJSON(), name: d.name, source: 'stl' }; }
     const j = JSON.parse(await file.text()); if (j.format === '2DCADCAM-assembly') throw new Error('Inserting an assembly as a subassembly is not available yet.'); if (j.format !== '2DCADCAM-part') throw new Error('Not a 2DCAD part file');
     return { json: j, name: file.name.replace(/\.(2dcad|json)$/i, ''), source: '2dcad' };
   }
@@ -336,16 +338,16 @@ export class AsmUI {
     let last = null;
     for (const [i, file] of files.entries()) {
       try {
-        toast(`Reading ${file.name}...`); const P = await this.readPartFile(file); const key = this.doc.addPart(P.json, P.name, P.source); if (P.source === '2dcad') this.linkFile(key, links[i]);
+        toast(`Reading ${file.name}...`); const P = await this.readPartFile(file); if (!P) continue; /* its window was cancelled */ const key = this.doc.addPart(P.json, P.name, P.source); if (P.source === '2dcad') this.linkFile(key, links[i]);
         if ((await this.app.partsReady?.(this.doc, [key]))?.stopped) { toast(`${P.name}: stopped before it was built. Insert it again to build it.`); continue; } /* Build in Background: built in the worker, not here */ if (!this.doc.partData(key).bodies.length) throw new Error('The part has no solid bodies.'); last = key;
       } catch (e) { console.warn(e); alertBox('Insert Components', `Unable to insert ${esc(file.name)}: ${esc(e.message)}`, 'error'); }
     }
     return last;
   }
   /** This device's Open window. Returns [{ file, link }] (link: what lets the part's own file be read and written again later), or null when cancelled. */
-  async pickFiles(multiple = true, exts = ['.2dcad', '.step', '.stp']) {
+  async pickFiles(multiple = true, exts = ['.2dcad', '.step', '.stp', '.stl']) {
     const types = [{ description: `Parts (${exts.map((x) => '*' + x).join(';')})`, accept: { 'application/octet-stream': exts } }];
-    if (await serverFilesReady()) { /* this PC's (or the iPad's, or the Mac's) own Open window: the part stays linked to its file */ let r; try { r = await serverOpen(); } catch (e) { alertBox('Insert Components', esc(e.message), 'error'); return null; } if (r.cancelled) return null; return [{ file: new File([r.text], r.name), link: r.token ? { serverFile: { token: r.token, name: r.name } } : null }]; }
+    if (await serverFilesReady()) { /* this PC's (or the iPad's, or the Mac's) own Open window: the part stays linked to its file */ let r; try { r = await serverOpen(); } catch (e) { alertBox('Insert Components', esc(e.message), 'error'); return null; } if (r.cancelled) return null; return [{ file: fileOf(r), link: r.token ? { serverFile: { token: r.token, name: r.name } } : null }]; }
     if (typeof window.showOpenFilePicker === 'function' && !embeddedBrowser()) { let hs; /* a browser built into a desktop app shows that window and then refuses the files, so it uses the plain chooser below, which can also take several at once */ try { hs = await window.showOpenFilePicker({ id: '2dcadcam-insert', types, multiple }); } catch (e) { if (e.name !== 'AbortError') alertBox('Insert Components', esc(e.message), 'error'); return null; } try { const files = await Promise.all(hs.map((h) => h.getFile())); return files.map((file, i) => ({ file, link: { handle: hs[i] } })); } catch (e) { alertBox('Insert Components', `The browser would not hand over that file: ${esc(e.message)}`, 'error'); return null; } }
     const inp = document.getElementById('asminput'); inp.value = ''; inp.multiple = multiple;
     return new Promise((res) => { inp.onchange = () => { const list = [...inp.files]; inp.value = ''; res(list.length ? list.map((file) => ({ file, link: null })) : null); }; inp.oncancel = () => res(null); inp.click(); });
@@ -416,36 +418,36 @@ export class AsmUI {
   syncFiles(D) {
     if (D._syncing) return D._syncing;
     D._syncing = (async () => {
-      const A = this.app; const ask = !D._filesChecked; D._filesChecked = true; let changed = false; const missing = [];
+      const A = this.app; const ask = !D._filesChecked; D._filesChecked = true; let changed = false; const missing = []; const side = {}; /* one answer for all the parts of a copied folder */
       const recent = ask ? await A.docs.recent() : [];
       for (const [key, e] of Object.entries(D.parts)) {
         if (D._closed) return; /* closed while its parts were being read: nothing to ask or show */
         let L = this.linkOf(D, key);
-        if (!L.name && ask && e.source !== 'step') { // a part put in without a link to its file (an older assembly, or inserted from an open document): its file, found by name among the parts opened on this device
+        if (!L.name && ask && e.source !== 'step' && e.source !== 'stl') { // a part put in without a link to its file (an older assembly, or inserted from an open document): its file, found by name among the parts opened on this device
           const open = A.docs.list.find((d) => !d.isAssembly && d.name === e.name && (d.serverFile || d.fileHandle));
           const rec = open ? null : recent.find((r) => r.kind === 'part' && r.name === e.name && (r.serverFile || r.handle));
           const sf = open?.serverFile || rec?.serverFile, h = open?.fileHandle || rec?.handle;
-          if (sf) e.file = { token: sf.token, name: sf.name }; else if (h) { e.file = { name: h.name }; (D.fileHandles ||= new Map()).set(key, h); }
-          if (sf || h) { D.dirty = true; L = this.linkOf(D, key); }
+          const own = (sf || h) && (!e.json || await this.readLinked({ token: sf?.token || null, handle: sf ? null : h }).then((r) => r.json?.format === '2DCADCAM-part' && partSig(r.json) === partSig(e.json))); /* only when it holds this very part: another file of its name would be written over by Save */
+          if (own) { if (sf) e.file = { token: sf.token, name: sf.name }; else { e.file = { name: h.name }; (D.fileHandles ||= new Map()).set(key, h); } D.dirty = true; L = this.linkOf(D, key); }
+          else if (sf || h) globalThis.cad2dLog?.(`${D.name}: part ${e.name}: a file of that name was opened here before, but it holds another part (or could not be read): not linked, the part stays inside the assembly`);
         }
         if (!L.name) continue; /* a part with no file of its own lives inside the assembly */
         if (e.missing && !ask) continue;
         let r = await this.readLinked(L);
-        if (r.gone && await serverFilesReady()) { const t = this.devLinks()[this.devKey(D, L.name)]; if (t && t !== L.token) { try { const j = JSON.parse((await serverRead(t)).text); e.file = { token: t, name: L.name }; r = { json: j }; } catch { /* not there now */ } } } // where this device found it last time
         const log = (m) => globalThis.cad2dLog?.(`${D.name}: part ${L.name}: ${m}`); /* each step, so a part asked for can be explained afterwards */
         log(r.json ? 'read through its link' : r.gone ? 'not where its link points' : `not read just now (${r.failed})`);
         if (r.gone && !D.serverFile?.token) log('the assembly is not linked to its own file here, so its folder cannot be searched');
-        if (r.gone && D.serverFile?.token && await serverFilesReady()) { // not where its link points (moved, or a link made on another device): the same name in the assembly's own folder, as SOLIDWORKS looks
-          try { const n = await serverNear(D.serverFile.token, L.name); const j = JSON.parse(n.text); if (n.token) { e.file = { token: n.token, name: n.name }; D.fileHandles?.delete(key); this.noteDevLink(D, L.name, n.token); } r = { json: j }; log('found in the assembly\'s folder'); } catch (err) { log(`not found by name: ${err.message}`); if (/did not let/.test(err.message)) D._denied = err.message; }
-        }
+        if (r.gone && await serverFilesReady()) { const f = await this.findMoved(D, key, L, ask, log); if (D._closed) return; if (f) r = f; } // moved, or a link made on another device
+        else if (ask && L.token && r.json && r.path && await serverFilesReady()) { const f = await this.findBeside(D, key, L, r, side, log); if (D._closed) return; if (f) { r = f; D.dirty = true; } } // a copied project folder: its own part files, not the first folder's
+        if (r.path && e.file?.token) (D._paths ||= new Map()).set(e.file.token, r.path);
         if (D._closed) return;
         if (r.json?.format === '2DCADCAM-part') {
           const fs = partSig(r.json); const mine = e.json ? partSig(e.json) : null;
           if (!e.json || mine === fs) { if (D.loadPartFile(key, r.json)) changed = true; log('the same as the assembly has it'); } // the same, or nothing here yet
-          else if (e.fileSig === fs) { e.unsaved = true; log('the file has not changed since the assembly last read it: the assembly keeps its own, newer copy (Reload from Part File takes the file)'); } // the file has not changed since the assembly last saw it: the assembly's is the newer one, and Save writes it to the file
+          else if (e.fileSig === fs) { e.unsaved = true; D.noteDisk?.(key, fs); log('the file has not changed since the assembly last read it: the assembly keeps its own, newer copy (Reload from Part File takes the file)'); } // the file has not changed since the assembly last saw it: the assembly's is the newer one, and Save writes it to the file
           else if (e.fileSig && !e.unsaved) { if (D.loadPartFile(key, r.json)) changed = true; log('the file is newer: taken'); } // only the file changed (the part edited on its own): the assembly takes it
           else if (await this.askNewer(D, key, L.name) === 'file') { if (D.loadPartFile(key, r.json)) changed = true; log('both changed: Use Part File chosen'); } // both differ and it cannot tell which is newer: never thrown away without asking
-          else { e.unsaved = true; e.fileSig = fs; D.dirty = true; changed = true; log("both changed: Keep Assembly's chosen"); }
+          else { e.unsaved = true; e.fileSig = fs; D.noteDisk?.(key, fs); D.dirty = true; changed = true; log("both changed: Keep Assembly's chosen"); }
         }
         else if (r.json || r.gone || !e.json) { if (ask) missing.push(key); else if (!e.json && !e.missing) { e.missing = true; changed = true; } }
         /* otherwise it could not be read just now (a cloud file not on this device yet): the copy read last time stands in */
@@ -475,7 +477,7 @@ export class AsmUI {
       if (v !== 'yes') return;
     }
     let r = await this.readLinked(L);
-    if (r.gone && D.serverFile?.token && await serverFilesReady()) { try { const n = await serverNear(D.serverFile.token, L.name); r = { json: JSON.parse(n.text) }; if (n.token) for (const k of keys) { D.parts[k].file = { token: n.token, name: n.name || L.name }; D.fileHandles?.delete(k); } this.noteDevLink(D, L.name, n.token); log("found in the assembly's folder"); } catch { /* not there */ } }
+    if (r.gone && D.serverFile?.token && await serverFilesReady()) { const f = await this.findMoved(D, key, L, true, log); if (f) { r = f; for (const k of keys) { D.parts[k].file = { ...e.file }; D.fileHandles?.delete(k); } } }
     if (!r.json) { log(r.gone ? 'not where its link points' : `not read (${r.failed})`); alertBox('Reload from Part File', r.gone ? `${esc(L.name)} could not be found where the assembly links to it. Use Locate File... to point the assembly at it.` : `${esc(L.name)} could not be read just now (${esc(r.failed || '')}). Try again in a moment.`, 'error'); return; }
     if (r.json.format !== '2DCADCAM-part') { alertBox('Reload from Part File', `${esc(L.name)} is not a 2DCAD part file.`, 'error'); return; }
     log(`linked file ${r.path || L.token || '?'} saved ${r.modified || '?'}`);
@@ -486,7 +488,7 @@ export class AsmUI {
       log(`another ${L.name}: ${other.path || other.token} saved ${other.modified || '?'}`);
       const v = await dialog({ title: 'Reload from Part File', icon: 'asmInsert', width: 520, body: `<div style="display:flex;gap:10px">${icon('warning', 28)}<div>${other.recent ? `<b>${esc(L.name)}</b> is not the same as the last copy you had open.` : `There is more than one file named <b>${esc(L.name)}</b>, with different contents.`}<br><br><b>${esc(D.name)}</b> is linked to the one saved <b>${esc(when(r.modified))}</b>${this.placeName(r.path) ? ` <span style="opacity:.7">(${esc(this.placeName(r.path))})</span>` : ''}.<br>${other.recent ? `The copy 2DCAD kept when you last had ${esc(e.name)} open, <b>${esc(when(other.modified))}</b>, is different${newer ? ' and newer' : ''}.<br><br>Use that copy? Saving ${esc(D.name)} then writes it into ${esc(L.name)}.` : `Another one, ${newer ? 'the newest' : 'older'}, was saved <b>${esc(when(other.modified))}</b>${this.placeName(other.path) ? ` <span style="opacity:.7">(${esc(this.placeName(other.path))})</span>` : ''}.<br><br>Use that one? The assembly then links to it.`}</div></div>`, buttons: [{ label: other.recent ? 'Use That Copy' : 'Use That File', def: newer, value: 'other' }, { label: 'Keep the Linked One', def: !newer, value: 'linked' }] });
       if (v === 'other' && other.recent) { const linkedSig = partSig(r.json); for (const k of keys) { D.loadPartFile(k, other.json); D.parts[k].unsaved = true; D.parts[k].fileSig = linkedSig; } D.dirty = true; log('the recent copy taken: saving the assembly writes it to the part file'); if (A.doc === D) { A.rebuild({ keepSel: true }); A.tree.render(); } A.docs.saveSession(); A.updateStatus?.(); toast(`${e.name} now has your last opened copy. Save ${D.name} to write it into ${L.name}.`, 6000); return; }
-      if (v === 'other') { r = other; for (const k of keys) { D.parts[k].file = { token: other.token, name: other.name || L.name }; D.fileHandles?.delete(k); } this.noteDevLink(D, L.name, other.token); D.dirty = true; log('the assembly now links to that file'); }
+      if (v === 'other') { r = other; for (const k of keys) { D.parts[k].file = { token: other.token, name: other.name || L.name }; D.fileHandles?.delete(k); } await this.noteDevLink(D, L.name, other.token); D.dirty = true; log('the assembly now links to that file'); }
       else if (v !== 'linked') return;
     }
     let changed = false; for (const k of keys) if (D.loadPartFile(k, r.json)) changed = true;
@@ -523,9 +525,56 @@ export class AsmUI {
     return v === 'file' ? 'file' : 'asm';
   }
   /** Where each part file of an assembly is on this device (links are this device's own: another device saving the assembly replaces them in the file). */
-  devKey(D, name) { return `${(D.fileName || D.name || '').toLowerCase()}|${String(name).toLowerCase()}`; }
+  devKey(D, name, place = null) { return `${(place || D.fileName || D.name || '').normalize('NFC').toLowerCase()}|${String(name).toLowerCase()}`; }
+  /** Where the assembly's own file is (its whole path), or null when not known: two assemblies of one file name in different folders each have their own parts. */
+  async placeOf(D) { const t = D.serverFile?.token; if (!t) return null; if (D._place?.t !== t) { const p = await serverRead(t).then((r) => r.path || null, () => null); if (!p) return null; D._place = { t, p }; } return D._place.p; }
+  /** Is `j` (a part file found by its name) the part the assembly last used? It is when it holds the same, or when its own saved history does (the same part, changed since). A file of the same name alone proves nothing: Save would write the assembly's changes into it. */
+  isPart(e, j) { if (j?.format !== '2DCADCAM-part') return false; const sig = partSig(j); return sig === e.fileSig || (!!e.json && sig === partSig(e.json)) || (!!e.fileSig && (j.versions || []).some((v) => v?.json && partSig(v.json) === e.fileSig)); }
+  /** A linked part that is not where its link points: looked for where this device found it last time, then by name in the assembly's folder and below. The same part is taken; a different one only when the person says so (`ask`). Returns { json, path } with the link set, or null. */
+  async findMoved(D, key, L, ask, log = () => {}) {
+    const e = D.parts[key]; const place = await this.placeOf(D); const links = this.devLinks(); let other = null;
+    const take = (f, how, rel) => this.takeFile(D, key, L, f, how, log, rel); const read = (t) => this.readFile(t); const rel = e.file?.rel;
+    if (rel && D.serverFile?.token) { const f = await this.readAt(D, L.name, rel); if (f && this.isPart(e, f.json)) return take(f, 'found where it was saved, from the assembly', rel); if (f) other = f; }
+    const mine = place && links[this.devKey(D, L.name, place)]; if (mine && mine !== L.token) { const f = await read(mine); if (f && this.isPart(e, f.json)) return take(f, 'found where this device had it last time'); if (f) other = f; }
+    if (D.serverFile?.token) try { const n = await serverNear(D.serverFile.token, L.name); const f = { token: n.token, name: n.name, json: JSON.parse(n.text) }; if (f.token && this.isPart(e, f.json)) return take(f, 'found in the assembly\'s folder'); if (f.token) other = f; } catch (err) { log(`not found by name: ${err.message}`); if (/did not let/.test(err.message)) D._denied = err.message; }
+    const old = links[this.devKey(D, L.name)]; if (old && old !== L.token && old !== mine) { const f = await read(old); if (f && this.isPart(e, f.json)) return take(f, 'found where this device had it last time'); } /* kept by the assembly's name only (no folder): it can be another assembly's, so a different part there is never offered */
+    if (!other || other.json?.format !== '2DCADCAM-part') return null; if (!other.path) other.path = (await read(other.token))?.path || null; log(`another ${L.name} is at ${other.path || '?'}: ${ask ? 'asking' : 'not taken'}`); if (!ask || D._closed) return null;
+    const v = await dialog({ closeWhen: this.whenClosed(D), title: D.name, icon: 'asmInsert', width: 500, body: `<div style="display:flex;gap:10px">${icon('warning', 28)}<div><b>${esc(L.name)}</b> is not where <b>${esc(D.name)}</b> last had it. A file of that name was found, but it is <b>not the same</b> as the part the assembly used: it can be another part, or a newer one.${this.placeName(other.path) ? `<br><br><span style="word-break:break-all">${esc(other.path)}</span>` : ''}<br><br><b>Use This File</b> links the assembly to it: changes made in the assembly are then saved into it.</div></div>`, buttons: [{ label: 'Do Not Use It', def: true, value: 'no' }, { label: 'Use This File', value: 'yes' }] });
+    return v === 'yes' && !D._closed ? take(other, 'another part, chosen by the person') : null;
+  }
   devLinks() { try { return JSON.parse(localStorage.getItem('2dcadcam.partLinks') || '{}'); } catch { return {}; } }
-  noteDevLink(D, name, token) { if (!token || !name) return; try { const m = this.devLinks(); m[this.devKey(D, name)] = token; localStorage.setItem('2dcadcam.partLinks', JSON.stringify(m)); } catch { /* storage full or blocked */ } }
+  /** A part file read through a link: { token, name, path, modified, json } or null. */
+  async readFile(t) { try { const r = await serverRead(t); return { token: t, name: r.name, path: r.path || null, modified: r.modified || null, json: JSON.parse(r.text) }; } catch { return null; } }
+  /** The part file exactly at `rel` from the assembly's folder, or null. (An older app without `rel` looks by name: its answer is used only when it is that place.) */
+  async readAt(D, name, rel) { let n; try { n = await serverNear(D.serverFile.token, name, rel); } catch { return null; } const f = n.token && await this.readFile(n.token); if (!f) return null; const place = await this.placeOf(D); return (await nativeFolderSaves()) || (place && samePath(f.path, joinRel(place, rel))) ? f : null; }
+  async takeFile(D, key, L, f, how, log = () => {}, rel = null) { D.parts[key].file = { token: f.token, name: f.name || L.name, ...(rel ? { rel } : {}) }; D.fileHandles?.delete(key); await this.noteDevLink(D, L.name, f.token); log(`${how}${f.path ? `: ${f.path}` : ''}`); return { json: f.json, path: f.path || null, modified: f.modified || null }; }
+  /** A project folder copied on the same computer: the copied assembly still links to the first folder's part files, and Save would write into them. Its own part is the one at the same place from the assembly (`rel`, kept at each Save). An assembly from before that asks once, when the same part is also below its folder. Returns { json, path } with the link changed, or null: the link is right. */
+  async findBeside(D, key, L, r, side, log) {
+    const e = D.parts[key], rel = e.file?.rel; if (rel === '') return null; /* on another disk: only its link */ const place = await this.placeOf(D); if (!place) return null; const app = await nativeFolderSaves();
+    if (rel) {
+      if (samePath(r.path, joinRel(place, rel))) return null; const f = await this.readAt(D, L.name, rel); if (!f || samePath(f.path, r.path)) return null;
+      if (this.isPart(e, f.json)) return this.takeFile(D, key, L, f, 'the assembly is in another folder than where it was saved: the part beside it is used', log, rel);
+      if (app) return null; return await this.askBeside(D, L, r.path, f.path, false) === 'beside' ? this.takeFile(D, key, L, f, 'the part beside the assembly, chosen by the person', log, rel) : null;
+    }
+    if (app || inFolder(r.path, place)) return null; let n; try { n = await serverNear(D.serverFile.token, L.name); } catch { return null; }
+    const f = n.token && await this.readFile(n.token); if (!f || samePath(f.path, r.path) || !this.isPart(e, f.json)) return null;
+    side.v ||= await this.askBeside(D, L, r.path, f.path, true) || 'linked'; if (D._closed) return null; D.dirty = true; /* saving keeps the answer */
+    return side.v === 'beside' ? this.takeFile(D, key, L, f, 'the part beside the assembly, chosen by the person', log) : null;
+  }
+  askBeside(D, L, linked, beside, same) {
+    const at = (p) => `<span style="word-break:break-all">${esc(p || '?')}</span>`;
+    return dialog({ closeWhen: this.whenClosed(D), title: D.name, icon: 'asmInsert', width: 520, body: `<div style="display:flex;gap:10px">${icon('warning', 28)}<div><b>${esc(D.name)}</b> uses <b>${esc(L.name)}</b> from another folder:<br>${at(linked)}<br><br>${same ? 'The same part is also with the assembly:' : 'A file of that name is also with the assembly, but it is <b>not the same</b>:'}<br>${at(beside)}<br><br>If this folder is a copy, use the parts in it. Otherwise changes made here are saved into the other folder.${same ? ' The answer is used for all parts found this way.' : ''}</div></div>`, buttons: [{ label: 'Use Parts in This Folder', def: true, value: 'beside' }, { label: 'Keep the Other Folder', value: 'linked' }] });
+  }
+  /** At Save: where each linked part is, from the assembly's own file (`token`), written into its text and kept. The iPad's paths say nothing to other devices: there the places stay as they are. */
+  async placeParts(D, token, text) {
+    if (await nativeFolderSaves()) return text; const place = (await this.readFile(token).catch(() => null))?.path || await serverRead(token).then((r) => r.path || null, () => null); if (!place) return text; const j = JSON.parse(text); let changed = false;
+    for (const [k, e] of Object.entries(D.parts)) {
+      const t = e.file?.token; if (!t || !j.parts?.[k]?.file) continue; let p = D._paths?.get(t); if (!p) { p = await serverRead(t).then((r) => r.path || null, () => null); if (p) (D._paths ||= new Map()).set(t, p); }
+      const rel = p ? relPath(place, p) : e.file.rel; if (rel == null) continue; e.file.rel = rel; if (j.parts[k].file.rel !== rel) { j.parts[k].file.rel = rel; changed = true; }
+    }
+    if (!changed) return text; D._builtSig = partSig(j); return JSON.stringify(j, null, 1);
+  }
+  async noteDevLink(D, name, token) { if (!token || !name) return; const place = await this.placeOf(D), app = await nativeFolderSaves(); try { const m = this.devLinks(); if (place) m[this.devKey(D, name, place)] = token; if (!place || app) /* the iPad's paths can change when the app is installed again */ m[this.devKey(D, name)] = token; localStorage.setItem('2dcadcam.partLinks', JSON.stringify(m)); } catch { /* storage full or blocked */ } }
   /** Locate Files (iPad): several part files picked at once, matched to the missing parts by file name. Returns the keys found. */
   async locateMany(D, keys) {
     let r; try { r = await nativeOpenMany(D.serverFile?.token); } catch (e) { alertBox('Locate Files', esc(e.message), 'error'); return []; } if (r.cancelled) return [];
@@ -533,14 +582,14 @@ export class AsmUI {
     for (const f of r.files || []) {
       let j; try { j = JSON.parse(f.text); } catch { continue; } if (j.format !== '2DCADCAM-part') continue; const fn = String(f.name).toLowerCase();
       const key = keys.find((k) => { const L = this.linkOf(D, k); return String(L.name || `${D.parts[k].name}.2dcad`).toLowerCase() === fn; }) || keys.find((k) => `${D.parts[k].name}.2dcad`.toLowerCase() === fn);
-      if (!key) continue; const e = D.parts[key]; if (f.token) { e.file = { token: f.token, name: f.name }; this.noteDevLink(D, f.name, f.token); } delete e.missing; D.loadPartFile(key, j); found.push(key);
+      if (!key) continue; const e = D.parts[key]; if (f.token) { e.file = { token: f.token, name: f.name }; await this.noteDevLink(D, f.name, f.token); } delete e.missing; D.loadPartFile(key, j); found.push(key);
     }
     return found;
   }
   /** The part by name in the assembly's own folder; true when found (the link now points there). */
   async findNear(D, key) {
     const e = D.parts[key]; const L = this.linkOf(D, key); if (!L.name || !D.serverFile?.token || !(await serverFilesReady())) return false;
-    try { const n = await serverNear(D.serverFile.token, L.name); const j = JSON.parse(n.text); if (j.format !== '2DCADCAM-part') return false; if (n.token) { e.file = { token: n.token, name: n.name || L.name }; D.fileHandles?.delete(key); this.noteDevLink(D, L.name, n.token); } delete e.missing; D.loadPartFile(key, j); return true; } catch { return false; }
+    const f = await this.findMoved(D, key, L, true, (m) => globalThis.cad2dLog?.(`${D.name}: part ${L.name}: ${m}`)); if (!f) return false; delete e.missing; D.loadPartFile(key, f.json); return true;
   }
   /** Settles when the document is closed (documents.js close): a question about it goes with it. */
   whenClosed(D) { return new Promise((res) => { if (D._closed) res(); else (D._onClosed ||= []).push(res); }); }
@@ -557,7 +606,7 @@ export class AsmUI {
     const e = D.parts[key]; if (!e) return false; const got = await this.pickFiles(false, ['.2dcad']); const g = got?.[0]; if (!g) return false;
     let j; try { j = JSON.parse(await g.file.text()); if (j.format !== '2DCADCAM-part') throw new Error('Not a 2DCAD part file'); } catch (err) { alertBox('Locate File', `Unable to use ${esc(g.file.name)}: ${esc(err.message)}`, 'error'); return false; }
     D.fileHandles?.delete(key);
-    if (g.link?.serverFile) { e.file = { token: g.link.serverFile.token, name: g.link.serverFile.name }; this.noteDevLink(D, g.link.serverFile.name, g.link.serverFile.token); }
+    if (g.link?.serverFile) { e.file = { token: g.link.serverFile.token, name: g.link.serverFile.name }; await this.noteDevLink(D, g.link.serverFile.name, g.link.serverFile.token); }
     else if (g.link?.handle) { e.file = { name: g.link.handle.name }; (D.fileHandles ||= new Map()).set(key, g.link.handle); }
     else delete e.file; /* this browser cannot link to a file: the part is kept inside the assembly instead */
     delete e.unsaved; D.loadPartFile(key, j); D.dirty = true;
@@ -569,13 +618,18 @@ export class AsmUI {
     for (const [key, e] of Object.entries(D.parts)) {
       if (!e.unsaved || !e.json) continue; const L = this.linkOf(D, key); if (!L.name) continue;
       try {
+        if (L.token && await serverFilesReady() && await fileChanged(L.token, D.diskSig?.get(key))) { /* written by something else since the assembly read it */
+          const v = await dialog({ title: 'Save', icon: 'save', width: 470, body: `<div style="display:flex;gap:10px">${icon('warning', 28)}<div><b>${esc(L.name)}</b> was changed after <b>${esc(D.name)}</b> read it: in another window or on another device.<br><br><b>Save Over It</b> replaces those changes with the part as the assembly has it. <b>Keep in Assembly</b> leaves the file as it is and keeps the assembly's part inside the assembly file.</div></div>`, buttons: [{ label: 'Keep in Assembly', def: true, value: 'keep' }, { label: 'Save Over It', value: 'over' }] });
+          if (v !== 'over') { globalThis.cad2dLog?.(`${D.name}: save: part ${L.name} was changed by something else: kept in the assembly`); continue; }
+        }
         const p = new PartDoc(); p.loadJSON(JSON.parse(JSON.stringify({ ...e.json, versions: e.versions || [] }))); const versions = p.withNewVersion(); const text = JSON.stringify({ ...p.toJSON(), versions, solids: D.solidsOf(key)?.S /* used only while they fit its features */ }, null, 1);
         if (L.token && await serverFilesReady()) await serverSave(L.token, text);
         else if (L.handle) { const w = await L.handle.createWritable(); await w.write(new Blob([text], { type: 'application/octet-stream' })); await w.close(); }
         else throw new Error('this device has no way to that file');
-        e.versions = versions; e.fileSig = partSig(e.json); delete e.unsaved; if (D.solidsOf(key)) D.solids.get(key).file = true;
+        e.versions = versions; e.fileSig = partSig(e.json); const sig = partSig(JSON.parse(text)); D.noteDisk?.(key, sig); delete e.unsaved; if (D.solidsOf(key)) D.solids.get(key).file = true;
         globalThis.cad2dLog?.(`${D.name}: save: part ${L.name} written to its file`);
-        for (const d of A.docs?.list || []) if (d.asmLink?.asm === D && d.asmLink.key === key) { d.versions = versions; d.dirty = false; A.docs.mark(d); }
+        for (const d of A.docs?.list || []) if (d.asmLink?.asm === D && d.asmLink.key === key) { d.versions = versions; d.dirty = false; d.fileSig = sig; A.docs.mark(d); }
+        if (L.token) await A.docs?.fileWritten?.({ token: L.token, name: L.name });
       } catch (err) { failed.push(`${L.name}: ${err.message}`); globalThis.cad2dLog?.(`${D.name}: save: part ${L.name} NOT written: ${err.message}`); }
     }
     if (failed.length) alertBox('Save', `These part files could not be updated, so their changes are kept inside ${esc(D.name)} until the next Save:<br><br>${failed.map(esc).join('<br>')}`, 'error');
@@ -825,8 +879,8 @@ export class AsmUI {
   // ================= Bill of Materials =================
   bomRows() { const D = this.doc; const rows = new Map(); for (const c of D.components) { const e = D.parts[c.part]; if (!rows.has(c.part)) rows.set(c.part, { name: e.name, source: e.source, qty: 0 }); rows.get(c.part).qty++; } return [...rows.values()].map((r, i) => ({ item: i + 1, ...r })); }
   showBom() {
-    const rows = this.bomRows(); const body = document.createElement('div'); body.innerHTML = `<table class="pm-table" style="width:100%"><tr><th>ITEM NO.</th><th>PART NUMBER</th><th>SOURCE</th><th>QTY.</th></tr>${rows.map((r) => `<tr><td>${r.item}</td><td>${esc(r.name)}</td><td>${r.source === 'step' ? 'STEP' : '2DCAD part'}</td><td>${r.qty}</td></tr>`).join('')}</table>`;
-    dialog({ title: 'Bill of Materials', icon: 'asmBom', body, width: 440, buttons: [{ label: 'Save CSV', value: 'csv' }, { label: 'Close', def: true, value: null }] }).then((v) => { if (v !== 'csv') return; const csv = ['ITEM NO.,PART NUMBER,SOURCE,QTY.', ...rows.map((r) => `${r.item},"${r.name.replace(/"/g, '""')}",${r.source === 'step' ? 'STEP' : '2DCAD part'},${r.qty}`)].join('\r\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `${this.doc.name} BOM.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); });
+    const rows = this.bomRows(); const body = document.createElement('div'); body.innerHTML = `<table class="pm-table" style="width:100%"><tr><th>ITEM NO.</th><th>PART NUMBER</th><th>SOURCE</th><th>QTY.</th></tr>${rows.map((r) => `<tr><td>${r.item}</td><td>${esc(r.name)}</td><td>${{ step: 'STEP', stl: 'STL' }[r.source] || '2DCAD part'}</td><td>${r.qty}</td></tr>`).join('')}</table>`;
+    dialog({ title: 'Bill of Materials', icon: 'asmBom', body, width: 440, buttons: [{ label: 'Save CSV', value: 'csv' }, { label: 'Close', def: true, value: null }] }).then((v) => { if (v !== 'csv') return; const csv = ['ITEM NO.,PART NUMBER,SOURCE,QTY.', ...rows.map((r) => `${r.item},"${r.name.replace(/"/g, '""')}",${{ step: 'STEP', stl: 'STL' }[r.source] || '2DCAD part'},${r.qty}`)].join('\r\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `${this.doc.name} BOM.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); });
   }
 
 }

@@ -280,6 +280,7 @@ export class Viewport {
   setPreview(list) { // [{geom, kind:'boss'|'cut'|'ghost', disp?, lines?}]: disp = the shaded copy made ahead (the build worker), lines = its edge segments as xyz pairs
     const g = this.groups.preview; g.clear();
     for (const it of list || []) {
+      if (it.marks) { const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.BufferAttribute(it.marks, 3)); const l = new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: 0xe00020, depthTest: false })); l.renderOrder = 8; g.add(l); const pt = new THREE.Points(eg, new THREE.PointsMaterial({ color: 0xe00020, size: 5, sizeAttenuation: false, depthTest: false })); pt.renderOrder = 8; g.add(pt); continue; } /* faults, seen through the part */
       const geo = it.disp || displayGeometry(it.geom, false);
       const mat = new THREE.MeshPhongMaterial({ color: it.kind === 'cut' ? 0xf4ea7a : 0xf6ee86, transparent: true, opacity: it.kind === 'ghost' ? 0.25 : 0.55, depthWrite: false, depthTest: it.kind !== 'cut', side: THREE.DoubleSide, shininess: 10, emissive: 0x3a3500 }); // a cut is the material it takes away, inside the part: it shows through
       const m = new THREE.Mesh(geo, mat); m.renderOrder = 5; g.add(m);

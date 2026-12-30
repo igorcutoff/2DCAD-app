@@ -27,7 +27,7 @@ static class Launcher
     const string APP = "2DCAD";     // what is installed: the Programs folder, shortcuts and the Apps entry (renamed 2026-12-13)
     const long MAX_BODY = 200L * 1024 * 1024;
     static readonly string[] WRITABLE = { ".2dcad", ".2dasm" };
-    static readonly string[] READABLE = { ".2dcad", ".2dasm", ".step", ".stp", ".dxf" };
+    static readonly string[] READABLE = { ".2dcad", ".2dasm", ".step", ".stp", ".dxf", ".stl" };
     static readonly string[] EXPORTS = { ".2dcad", ".2dasm", ".step", ".stp", ".stl", ".dxf", ".dwg" };
     static readonly string DATA = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), NAME);
     static readonly string STORE = Path.Combine(DATA, "linked-files.json"); // the same file serve.py uses
@@ -372,8 +372,8 @@ static class Launcher
         {
             string path = PickFile(false, "", LastDir(), "", null);
             if (path == "") return D("cancelled", true);
-            if (!EndsWithAny(path, READABLE)) throw new Exception("That is not a 2DCAD, STEP or DXF file");
-            var o = D("name", Path.GetFileName(path), "text", ReadText(path));
+            if (!EndsWithAny(path, READABLE)) throw new Exception("That is not a 2DCAD, STEP, DXF or STL file");
+            var o = D("name", Path.GetFileName(path), Kind(path), Contents(path));
             if (EndsWithAny(path, WRITABLE)) o["token"] = Link(path);
             return o;
         }
@@ -381,7 +381,7 @@ static class Launcher
         {
             string path = Linked(Str(q, "token"));
             if (path == null || !EndsWithAny(path, READABLE) || !File.Exists(path)) throw new GoneException("The file is no longer there");
-            return D("name", Path.GetFileName(path), "text", ReadText(path), "path", path,
+            return D("name", Path.GetFileName(path), Kind(path), Contents(path), "path", path,
                 "modified", File.GetLastWriteTimeUtc(path).ToString("yyyy-MM-ddTHH:mm:ss.ffffff+00:00", System.Globalization.CultureInfo.InvariantCulture));
         }
         if (what == "reveal") // File Location > Show in Folder: Explorer with the file selected
@@ -407,21 +407,24 @@ static class Launcher
         {
             string path = Linked(Str(q, "token"));
             if (path == null || !Directory.Exists(Path.GetDirectoryName(path))) throw new GoneException("The file is no longer there");
-            if (!File.Exists(path)) // moved, renamed or deleted: Save never makes a new file at the old place (a Google Drive file kept only online is still listed, so it is not taken for gone)
+            bool fresh; lock (Lock) fresh = Picked.Contains(Norm(path));
+            if (!File.Exists(path) && !fresh) // moved, renamed or deleted: Save never makes a new file at the old place (a Google Drive file kept only online is still listed, so it is not taken for gone)
             {
                 try { Directory.GetFiles(Path.GetDirectoryName(path)); } catch (Exception e) { throw new IOException("Could not look in the folder " + Path.GetFileName(Path.GetDirectoryName(path)) + ": " + e.Message); }
                 throw new GoneException("The file is no longer there");
             }
             if (q.ContainsKey("data")) WriteBytes(path, Convert.FromBase64String(Str(q, "data"))); else WriteBytes(path, new UTF8Encoding(false).GetBytes(Str(q, "text")));
+            lock (Lock) Picked.Remove(Norm(path)); // written: from now on it is a file like any other
             return D("name", Path.GetFileName(path));
         }
         if (what == "near") // a part of an assembly, by name, in the assembly's own folder or a folder below it
         {
             string asm = Linked(Str(q, "token")); string name = Str(q, "name");
             if (asm == null || name == "" || Path.GetFileName(name) != name) throw new GoneException("The file is no longer there");
-            string path = FindInTree(Path.GetDirectoryName(asm), name);
+            string rel = Str(q, "rel"); // exactly there (from the assembly's folder), else anywhere below by name
+            string path = rel != "" ? Beside(Path.GetDirectoryName(asm), rel, name) : FindInTree(Path.GetDirectoryName(asm), name);
             if (path == null || !EndsWithAny(path, READABLE)) throw new GoneException("The file is no longer there");
-            var o = D("name", name, "text", ReadText(path));
+            var o = D("name", name, Kind(path), Contents(path));
             if (EndsWithAny(path, WRITABLE)) o["token"] = Link(path);
             return o;
         }
@@ -434,7 +437,7 @@ static class Launcher
             if (path == "") return D("cancelled", true);
             if (!EndsWithAny(path, EXPORTS)) path += ext;
             if (!EndsWithAny(path, EXPORTS)) throw new Exception("That type of file cannot be saved here");
-            return D("name", Path.GetFileName(path), "token", Link(path));
+            return D("name", Path.GetFileName(path), "token", LinkPicked(path));
         }
         if (what == "saveas")
         {
@@ -486,6 +489,10 @@ static class Launcher
         return Path.Combine(folder, name);
     }
 
+    // What the page gets: text, or the bytes themselves (base64) for an STL, which is mostly binary and would not survive as text.
+    static string Kind(string path) { return path.ToLowerInvariant().EndsWith(".stl") ? "data" : "text"; }
+    static string Contents(string path) { return Kind(path) == "data" ? Convert.ToBase64String(File.ReadAllBytes(path)) : ReadText(path); }
+
     static string ReadText(string path)
     {
         byte[] b = File.ReadAllBytes(path);
@@ -512,6 +519,14 @@ static class Launcher
     }
 
     /// <summary>A file by name in a folder or any folder below it (the folder itself first), as SOLIDWORKS searches for a part that moved.</summary>
+    // The part file at the place an assembly remembers, from its own folder ("sub/Nut.2dcad", "../parts/Nut.2dcad"). Part files only. (serve.py beside)
+    static string Beside(string top, string rel, string name)
+    {
+        string[] bits = rel.Split('/'); int up = 0; while (up < bits.Length && bits[up] == "..") up++;
+        if (up > 8 || bits[bits.Length - 1] != name || !name.ToLowerInvariant().EndsWith(".2dcad")) return null;
+        for (int i = up; i < bits.Length; i++) if (bits[i] == "" || bits[i] == "." || bits[i] == ".." || bits[i].IndexOf('\\') >= 0 || bits[i].IndexOf(':') >= 0) return null;
+        try { string path = Path.GetFullPath(Path.Combine(top, string.Join("\\", bits))); return File.Exists(path) ? path : null; } catch { return null; }
+    }
     static string FindInTree(string top, string name)
     {
         string here = Path.Combine(top, name); if (File.Exists(here)) return here;
@@ -576,6 +591,10 @@ static class Launcher
         }
     }
 
+    static readonly HashSet<string> Picked = new HashSet<string>(); // files chosen in the Save As window and not written yet: only these may be made new by "save"
+
+    static string LinkPicked(string path) { lock (Lock) Picked.Add(Norm(path)); return Link(path); }
+
     static string Linked(string tok)
     {
         if (string.IsNullOrEmpty(tok)) return null;
@@ -620,7 +639,7 @@ static class Launcher
     static string PickFile(bool save, string name, string folder, string ext, List<string[]> types)
     {
         if (types == null || types.Count == 0)
-            types = !save ? new List<string[]> { new[] { "2DCAD files", "*.2dcad *.2dasm *.step *.stp *.dxf" }, new[] { "2DCAD Part", "*.2dcad" }, new[] { "2DCAD Assembly", "*.2dasm" }, new[] { "STEP", "*.step *.stp" }, new[] { "DXF", "*.dxf" } }
+            types = !save ? new List<string[]> { new[] { "2DCAD files", "*.2dcad *.2dasm *.step *.stp *.dxf *.stl" }, new[] { "2DCAD Part", "*.2dcad" }, new[] { "2DCAD Assembly", "*.2dasm" }, new[] { "STEP", "*.step *.stp" }, new[] { "DXF", "*.dxf" }, new[] { "STL", "*.stl" } }
                 : ext == ".2dasm" ? new List<string[]> { new[] { "2DCAD Assembly", "*.2dasm" } } : new List<string[]> { new[] { "2DCAD Part", "*.2dcad" } };
         return OnUiThread(owner =>
         {

@@ -56,11 +56,11 @@ export class Documents {
   /** Save on a part opened from an assembly: the assembly's copy always updates; a part that came from a file can update that file too. */
   async saveLinked(d = this.current) {
     const A = this.app; const asm = d.asmLink.asm; if (A.edit || A.edit3d) A.exitSketch(true); this.syncInto(asm); const file = d.serverFile?.name || d.fileHandle?.name || null;
-    if (file) { /* as in SOLIDWORKS: Save on the part writes its own file, and the assembly shows it */ const { saveDoc } = await import('../io/files.js'); const ok = await saveDoc(A); if (ok) { this.relink(d); const e = asm.parts[d.asmLink.key]; if (e) { delete e.unsaved; e.versions = d.versions; if (e.json) e.fileSig = partSig(e.json); if (d._saved && e.json) asm.solids.set(d.asmLink.key, { S: d._saved, file: true, sig: e.fileSig }); } } return ok; }
+    if (file) { /* as in SOLIDWORKS: Save on the part writes its own file, and the assembly shows it */ const { saveDoc } = await import('../io/files.js'); const ok = await saveDoc(A); if (ok) { this.relink(d); const e = asm.parts[d.asmLink.key]; if (e) { delete e.unsaved; e.versions = d.versions; if (e.json) e.fileSig = partSig(e.json); if (d.fileSig) asm.noteDisk?.(d.asmLink.key, d.fileSig); if (d._saved && e.json) asm.solids.set(d.asmLink.key, { S: d._saved, file: true, sig: e.fileSig }); } } return ok; }
     d.dirty = false; this.mark(d); A.updateStatus(); A.tree.render(); toast(`${d.name} updated in ${asm.name}. Save ${asm.name} to keep it.`, 4000); this.saveSession(); return true;
   }
   /** After the part was saved to a file, the assembly remembers that file for next time. */
-  relink(d) { const L = d.asmLink; const e = L?.asm.parts[L.key]; if (!e) return; if (d.serverFile?.token) e.file = { token: d.serverFile.token, name: d.serverFile.name }; if (d.fileHandle) (L.asm.fileHandles ||= new Map()).set(L.key, d.fileHandle); }
+  relink(d) { const L = d.asmLink; const e = L?.asm.parts[L.key]; if (!e) return; if (d.serverFile?.token) e.file = { token: d.serverFile.token, name: d.serverFile.name, ...(e.file?.token === d.serverFile.token && e.file.rel != null ? { rel: e.file.rel } : {}) }; if (d.fileHandle) (L.asm.fileHandles ||= new Map()).set(L.key, d.fileHandle); }
   /** Closing a part opened from an assembly: its changes go into the assembly, so only its own file is asked about. */
   async confirmLinked(d) {
     this.syncInto(d.asmLink.asm); const file = d.serverFile?.name || d.fileHandle?.name || null; if (!file || !this.modified(d)) return true;
@@ -74,7 +74,37 @@ export class Documents {
   /** The name for a new document: Part1, Part2, Assembly1... whichever is free. */
   freeName(base) { let n = 1; while (this.list.some((d) => d.name === `${base}${n}`)) n++; return `${base}${n}`; }
   newDoc(kind) { const d = kind === 'assembly' ? new AssemblyDoc() : new PartDoc(); d.name = this.freeName(kind === 'assembly' ? 'Assembly' : 'Part'); this.add(d); if (kind === 'assembly') this.app.asm.openInsert(true); return d; }
-  findOpen(name, handle) { return this.list.find((d) => d.name === name || (handle && d.fileHandle === handle)); }
+  /** The open document of this name; with a kind ('part' or 'assembly') only of that kind: a part and an assembly may share a name, as in SOLIDWORKS. */
+  findOpen(name, handle, kind = null) { return this.list.find((d) => (d.name === name && (!kind || (kind === 'assembly') === !!d.isAssembly)) || (handle && d.fileHandle === handle)); }
+  /** Is the open document `d` the file now being opened? { same, here, there }: the two paths when known. The paths are compared, not the links: the Mac and iPad apps make a new link each time a file is opened. */
+  async sameFile(d, file, handle = null, serverFile = null) {
+    const path = (t) => (t ? serverRead(t).then((r) => r.path || null, () => null) : null);
+    if (d.serverFile?.token && serverFile?.token) {
+      if (d.serverFile.token === serverFile.token) return { same: true };
+      const [here, there] = await Promise.all([path(d.serverFile.token), path(serverFile.token)]);
+      const norm = (p) => p.normalize('NFC').toLowerCase(); return { same: !!here && !!there && norm(here) === norm(there), here, there }; // not known (its file is gone): not the same, to be safe
+    }
+    if (d.fileHandle?.isSameEntry && handle) return { same: await d.fileHandle.isSameEntry(handle).catch(() => false) };
+    /* one of the two has no link: the name alone cannot tell a document's own file from another of that name. It is its own only when it holds what the document held when it was last opened or saved */
+    let same = !!d.fileName && d.fileName.toLowerCase() === file.name.toLowerCase() && d.savedPrint != null; if (same) { try { const f = docFromJSON(JSON.parse(await file.text())); same = !!f.isAssembly === !!d.isAssembly && this.fingerprint(f) === d.savedPrint; } catch { same = false; } }
+    return { same, here: await path(d.serverFile?.token), there: await path(serverFile?.token) };
+  }
+  /** `from` was just written to this file: the same file open in another window shows it, unless it has changes of its own (its Save then asks first). A part opened from an assembly follows its assembly. */
+  async fileWritten(serverFile, from = null) {
+    const low = (s) => String(s || '').toLowerCase(); if (!serverFile?.token) return;
+    for (const d of [...this.list]) {
+      if (d === from || d.isAssembly || !d.serverFile?.token || this.linked(d) || low(d.serverFile.name) !== low(serverFile.name)) continue;
+      if (!(await this.sameFile(d, null, null, serverFile)).same) continue;
+      if (d !== this.current && !this.modified(d)) await this.reload(d); else toast(`${d.name} is also open in its own window with changes that are not in this file. Save there asks before it writes over it.`, 7000);
+    }
+  }
+  /** An open, unchanged document that is not on the screen takes what its file holds now. */
+  async reload(d) {
+    let j; try { j = JSON.parse((await serverRead(d.serverFile.token)).text); } catch { return false; } if (partSig(j) === d.fileSig) return false;
+    const n = docFromJSON(j); for (const k of ['name', 'fileName', 'fileHandle', 'serverFile', 'stored']) n[k] = d[k]; n.fileSig = partSig(j); n.dirty = false; this.mark(n);
+    const i = this.list.indexOf(d); if (i < 0 || d === this.current || this.modified(d)) return false; /* closed, shown or changed while its file was read */
+    const v = this.views.get(d); if (v) this.views.set(n, v); this.list[i] = n; d._closed = true; this.app.docClosed?.(d); this.saveSession(); globalThis.cad2dLog?.(`${n.name}: its file was written from another window: taken`); return true;
+  }
 
   // ---------- closing ----------
   async close(doc = this.current) {
@@ -94,16 +124,16 @@ export class Documents {
   // ---------- recent documents ----------
   thumbnail() { try { const A = this.app; A.vp.render?.(); const src = A.vp.canvas; const c = document.createElement('canvas'); c.width = 200; c.height = 150; const g = c.getContext('2d'); g.fillStyle = '#eef1f5'; g.fillRect(0, 0, 200, 150); const k = Math.min(200 / src.width, 150 / src.height); const w = src.width * k, h = src.height * k; g.drawImage(src, (200 - w) / 2, (150 - h) / 2, w, h); return c.toDataURL('image/jpeg', 0.75); } catch { return null; } }
   async noteRecent(doc = this.current) {
-    try { const kind = doc.isAssembly ? 'assembly' : 'part'; const rec = { key: `${kind}:${doc.name}`, name: doc.name, kind, time: Date.now(), thumb: this.thumbnail(), json: doc.keepJSON ? doc.keepJSON() : doc.toJSON(), fileName: doc.fileName || null }; if (doc.fileHandle) rec.handle = doc.fileHandle; if (doc.fileHandles?.size) rec.fileHandles = [...doc.fileHandles]; if (doc.serverFile) rec.serverFile = doc.serverFile; if (doc.stored) rec.stored = true; await tx('recent', 'readwrite', (s) => s.put(rec)); const all = await this.recent(); for (const old of all.filter((r) => !r.stored).slice(MAX_RECENT)) await tx('recent', 'readwrite', (s) => s.delete(old.key)); return true; } catch (e) { console.warn('Recent documents:', e); return false; }
+    try { const kind = doc.isAssembly ? 'assembly' : 'part'; const rec = { key: `${kind}:${doc.name}`, name: doc.name, kind, time: Date.now(), thumb: this.thumbnail(), json: doc.keepJSON ? doc.keepJSON() : doc.toJSON(), fileName: doc.fileName || null }; if (doc.fileHandle) rec.handle = doc.fileHandle; if (doc.fileHandles?.size) rec.fileHandles = [...doc.fileHandles]; if (doc.serverFile) rec.serverFile = doc.serverFile; if (doc.fileSig) rec.fileSig = doc.fileSig; if (doc.stored) rec.stored = true; await tx('recent', 'readwrite', (s) => s.put(rec)); const all = await this.recent(); for (const old of all.filter((r) => !r.stored).slice(MAX_RECENT)) await tx('recent', 'readwrite', (s) => s.delete(old.key)); return true; } catch (e) { console.warn('Recent documents:', e); return false; }
   }
   /** A name no document kept on this device has, so a new Part1 never replaces an earlier one. */
   async freeStoredName(doc) { const base = doc.name.replace(/\d+$/, '') || 'Part'; const kind = doc.isAssembly ? 'assembly' : 'part'; const taken = new Set((await this.recent()).filter((r) => r.kind === kind).map((r) => r.name)); if (!taken.has(doc.name)) return doc.name; let n = 1; while (taken.has(`${base}${n}`) || this.list.some((d) => d !== doc && d.name === `${base}${n}`)) n++; return `${base}${n}`; }
   async recent() { try { const all = await tx('recent', 'readonly', (s) => s.getAll()); return (all || []).sort((a, b) => b.time - a.time); } catch { return []; } }
   async openRecent(rec) {
-    const open = this.findOpen(rec.name); if (open) { this.activate(open); return; } let json = rec.json, handle = null, link = null;
-    if (rec.serverFile && await serverFilesReady()) { link = rec.serverFile; try { json = JSON.parse((await serverRead(rec.serverFile.token)).text); } catch { /* not readable just now (a cloud file not on this device yet, or moved): open the copy kept here. Save writes to the file if it is still there, and says so if it was moved, so it never turns into a second file */ setTimeout(() => this.app.toast?.(`${rec.name}: its file could not be read, so this is the copy kept on this device. If the file was moved, Save will say so.`, 7000), 300); } }
+    const open = this.findOpen(rec.name, null, rec.kind); if (open) { this.activate(open); return; } let json = rec.json, handle = null, link = null, sig = rec.fileSig;
+    if (rec.serverFile && await serverFilesReady()) { link = rec.serverFile; try { json = JSON.parse((await serverRead(rec.serverFile.token)).text); sig = partSig(json); } catch { /* not readable just now (a cloud file not on this device yet, or moved): open the copy kept here. Save writes to the file if it is still there, and says so if it was moved, so it never turns into a second file */ setTimeout(() => this.app.toast?.(`${rec.name}: its file could not be read, so this is the copy kept on this device. If the file was moved, Save will say so.`, 7000), 300); } }
     if (rec.handle) { try { const ok = (await rec.handle.queryPermission({ mode: 'readwrite' })) === 'granted' || (await rec.handle.requestPermission({ mode: 'readwrite' })) === 'granted'; if (ok) { json = JSON.parse(await (await rec.handle.getFile()).text()); handle = rec.handle; } } catch (e) { if (e.name === 'NotAllowedError') handle = rec.handle; /* this browser will not read it back but may still write: use the copy, and Save still goes to the file. Otherwise the file moved: use the copy on its own */ } }
-    const d = docFromJSON(json); d.name = rec.name; d.fileName = rec.fileName; d.fileHandle = handle; d.serverFile = link; d.stored = !!rec.stored; if (rec.fileHandles) d.fileHandles = new Map(rec.fileHandles); d.dirty = false; await this.app.preRebuild?.(d); this.add(d); this.app.vp.zoomToFit(this.app.fitBox()); this.noteRecent(d);
+    const d = docFromJSON(json); d.name = rec.name; d.fileName = rec.fileName; d.fileHandle = handle; d.serverFile = link; d.stored = !!rec.stored; d.fileSig = link ? sig : undefined; if (rec.fileHandles) d.fileHandles = new Map(rec.fileHandles); d.dirty = false; await this.app.preRebuild?.(d); this.add(d); this.app.vp.zoomToFit(this.app.fitBox()); this.noteRecent(d);
   }
   async forget(rec) { await tx('recent', 'readwrite', (s) => s.delete(rec.key)); }
 
@@ -121,10 +151,10 @@ export class Documents {
   /** Welcome's Restore: opens the previous session as it was kept. */
   async resumeSession() { const S = this.pending; this.held = false; this.pending = null; if (!S) return; globalThis.cad2dLog?.('start: previous session restored'); await this.restoreSession(S); }
   saveSession() { if (this.restoring || this.held) return; clearTimeout(this.sessionT); this.sessionT = setTimeout(() => this.writeSession(), 600); }
-  async writeSession() { if (this.held) return; try { const items = this.list.map((d) => { const o = { json: d.keepJSON ? d.keepJSON() : d.toJSON(), name: d.name, fileName: d.fileName || null, dirty: !!d.dirty, saved: d.savedPrint }; if (d.fileHandle) o.handle = d.fileHandle; if (d.fileHandles?.size) o.fileHandles = [...d.fileHandles]; if (this.linked(d)) o.asmLink = { asm: this.list.indexOf(d.asmLink.asm), key: d.asmLink.key, print: d.asmLink.print }; if (d.serverFile) o.serverFile = d.serverFile; if (d.stored) o.stored = true; return o; }); await tx('session', 'readwrite', (s) => s.put({ items, empty: !!this.empty, active: this.list.indexOf(this.current) }, 'open')); } catch (e) { console.warn('Session:', e); } }
+  async writeSession() { if (this.held) return; try { const items = this.list.map((d) => { const o = { json: d.keepJSON ? d.keepJSON() : d.toJSON(), name: d.name, fileName: d.fileName || null, dirty: !!d.dirty, saved: d.savedPrint }; if (d.fileHandle) o.handle = d.fileHandle; if (d.fileHandles?.size) o.fileHandles = [...d.fileHandles]; if (this.linked(d)) o.asmLink = { asm: this.list.indexOf(d.asmLink.asm), key: d.asmLink.key, print: d.asmLink.print }; if (d.serverFile) o.serverFile = d.serverFile; if (d.fileSig) o.fileSig = d.fileSig; if (d.stored) o.stored = true; return o; }); await tx('session', 'readwrite', (s) => s.put({ items, empty: !!this.empty, active: this.list.indexOf(this.current) }, 'open')); } catch (e) { console.warn('Session:', e); } }
   async restoreSession(S) {
     if (!S?.items?.length) return;
-    this.restoring = true; try { const docs = [], byItem = new Map(); for (const it of S.items) { try { const d = docFromJSON(it.json); if (!d.isAssembly && !this.app.doc?.isAssembly && this.app.doc?._cache?.length && JSON.stringify(d.toJSON()) === JSON.stringify(this.app.doc.toJSON())) d._cache = this.app.doc._cache; /* the same part the app just built from its autosave: keep what was built (a holder part was built twice on every start, 94 s each on the iPad) */ d.name = it.name; d.fileName = it.fileName; d.fileHandle = it.handle || null; d.serverFile = it.serverFile || null; d.stored = !!it.stored; d.dirty = it.dirty; if (it.fileHandles) d.fileHandles = new Map(it.fileHandles); if (it.saved !== undefined) d.savedPrint = it.saved; else if (!it.dirty) this.mark(d); docs.push(d); byItem.set(S.items.indexOf(it), d); } catch { /* skip one that will not load */ } } for (const [i, d] of byItem) { const L = S.items[i].asmLink; const asm = L && byItem.get(L.asm); if (asm?.isAssembly) d.asmLink = { asm, key: L.key, print: L.print }; } if (docs.length) { const target = docs[S.active] || docs[0]; this.list = [this.current, ...docs]; if (this.empty) { this.empty = false; document.body.classList.remove('no-doc'); } this.activate(target); this.list = docs; this.app.vp.zoomToFit(this.app.fitBox()); this.app.refreshUI(); } } finally { this.restoring = false; } this.saveSession();
+    this.restoring = true; try { const docs = [], byItem = new Map(); for (const it of S.items) { try { const d = docFromJSON(it.json); if (!d.isAssembly && !this.app.doc?.isAssembly && this.app.doc?._cache?.length && JSON.stringify(d.toJSON()) === JSON.stringify(this.app.doc.toJSON())) d._cache = this.app.doc._cache; /* the same part the app just built from its autosave: keep what was built (a holder part was built twice on every start, 94 s each on the iPad) */ d.name = it.name; d.fileName = it.fileName; d.fileHandle = it.handle || null; d.serverFile = it.serverFile || null; d.stored = !!it.stored; d.fileSig = it.fileSig; d.dirty = it.dirty; if (it.fileHandles) d.fileHandles = new Map(it.fileHandles); if (it.saved !== undefined) d.savedPrint = it.saved; else if (!it.dirty) this.mark(d); docs.push(d); byItem.set(S.items.indexOf(it), d); } catch { /* skip one that will not load */ } } for (const [i, d] of byItem) { const L = S.items[i].asmLink; const asm = L && byItem.get(L.asm); if (asm?.isAssembly) d.asmLink = { asm, key: L.key, print: L.print }; } if (docs.length) { const target = docs[S.active] || docs[0]; this.list = [this.current, ...docs]; if (this.empty) { this.empty = false; document.body.classList.remove('no-doc'); } this.activate(target); this.list = docs; this.app.vp.zoomToFit(this.app.fitBox()); this.app.refreshUI(); } } finally { this.restoring = false; } this.saveSession();
   }
 
   // ---------- where a document's file is ----------

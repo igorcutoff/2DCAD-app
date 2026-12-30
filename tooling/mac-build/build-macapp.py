@@ -316,7 +316,7 @@ private func readAll(_ s: InputStream) -> Data {
 final class FileWindows: NSObject, WKScriptMessageHandlerWithReply {
     weak var window: NSWindow?
     private static let linksKey = "2dcadcam.fileLinks"
-    private static let readable: Set<String> = ["2dcad", "2dasm", "json", "step", "stp", "dxf"]
+    private static let readable: Set<String> = ["2dcad", "2dasm", "json", "step", "stp", "dxf", "stl"]
     private static let writable: Set<String> = ["2dcad", "2dasm"]
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
@@ -334,7 +334,7 @@ final class FileWindows: NSObject, WKScriptMessageHandlerWithReply {
             panel.allowedContentTypes = Self.readable.compactMap { UTType(filenameExtension: $0) }
             present(panel) { ok in
                 guard ok, let url = panel.url else { replyHandler(["cancelled": true], nil); return }
-                guard Self.readable.contains(url.pathExtension.lowercased()) else { replyHandler(["error": "That is not a 2DCAD, STEP or DXF file"], nil); return }
+                guard Self.readable.contains(url.pathExtension.lowercased()) else { replyHandler(["error": "That is not a 2DCAD, STEP, DXF or STL file"], nil); return }
                 var out = Self.read(url)
                 if out["error"] == nil, Self.writable.contains(url.pathExtension.lowercased()) { out["token"] = Self.remember(url) }
                 replyHandler(out, nil)
@@ -355,7 +355,8 @@ final class FileWindows: NSObject, WKScriptMessageHandlerWithReply {
             guard let asm = Self.linked(q["token"] as? String) else { replyHandler(["error": "this Mac does not know where the assembly's own file is", "gone": true], nil); return }
             let dir = asm.deletingLastPathComponent()
             do { _ = try FileManager.default.contentsOfDirectory(atPath: dir.path) } catch { replyHandler(["error": "macOS did not let 2DCAD look in the folder \(dir.lastPathComponent): \(error.localizedDescription)", "gone": true, "denied": true], nil); return } // macOS can keep an app out of a Google Drive folder even after it opened a file there
-            guard let url = Self.findInTree(dir, name) else { replyHandler(["error": "\(name) is not in \(dir.lastPathComponent) or the folders below it", "gone": true], nil); return }
+            let rel = q["rel"] as? String ?? "" // exactly there (from the assembly's folder), else anywhere below by name
+            guard let url = rel.isEmpty ? Self.findInTree(dir, name) : Self.beside(dir, rel, name) else { replyHandler(["error": "\(name) is not in \(dir.lastPathComponent) or the folders below it", "gone": true], nil); return }
             var out = Self.read(url); if out["error"] == nil, Self.writable.contains(url.pathExtension.lowercased()) { out["token"] = Self.remember(url) }
             replyHandler(out, nil)
         case "save":
@@ -433,7 +434,7 @@ final class FileWindows: NSObject, WKScriptMessageHandlerWithReply {
     }
     /// A file Finder hands over (a double-click on a part or assembly, or one dropped on the app): read and linked as Open does.
     static func opened(_ url: URL) -> [String: Any] {
-        guard readable.contains(url.pathExtension.lowercased()) else { return ["error": "That is not a 2DCAD, STEP or DXF file", "name": url.lastPathComponent] }
+        guard readable.contains(url.pathExtension.lowercased()) else { return ["error": "That is not a 2DCAD, STEP, DXF or STL file", "name": url.lastPathComponent] }
         var out = read(url); out["name"] = url.lastPathComponent
         if out["error"] == nil, writable.contains(url.pathExtension.lowercased()) { out["token"] = remember(url) }
         return out
@@ -446,7 +447,9 @@ final class FileWindows: NSObject, WKScriptMessageHandlerWithReply {
         var got: Data? = nil; var problem: NSError?
         NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &problem) { place in got = try? Data(contentsOf: place) } // a Google Drive file kept only online is brought down first
         guard let data = got ?? (try? Data(contentsOf: url)) else { return gone }
-        var out: [String: Any] = ["name": url.lastPathComponent, "text": String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? "", "path": url.path] // where it is, so two files of the same name can be told apart
+        var out: [String: Any] = ["name": url.lastPathComponent, "path": url.path] // where it is, so two files of the same name can be told apart
+        if url.pathExtension.lowercased() == "stl" { out["data"] = data.base64EncodedString() } // mostly binary: as text it would be damaged
+        else { out["text"] = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? "" }
         if let when = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate { out["modified"] = ISO8601DateFormatter().string(from: when) }
         return out
     }
@@ -456,6 +459,13 @@ final class FileWindows: NSObject, WKScriptMessageHandlerWithReply {
         do { try data.write(to: url, options: .atomic); return ["name": url.lastPathComponent] } catch { return ["error": error.localizedDescription] }
     }
     /// A file by name in a folder or any folder below it (the assembly's own folder first), as SOLIDWORKS searches for a part that moved.
+    /// The part file at the place an assembly remembers, from its own folder ("sub/Nut.2dcad", "../parts/Nut.2dcad"). Part files only. (serve.py beside)
+    private static func beside(_ dir: URL, _ rel: String, _ name: String) -> URL? {
+        let bits = rel.components(separatedBy: "/"); let up = bits.prefix(while: { $0 == ".." }).count
+        guard up <= 8, bits.last == name, name.lowercased().hasSuffix(".2dcad"), !bits.dropFirst(up).contains(where: { $0.isEmpty || $0 == "." || $0 == ".." || $0.contains(":") }) else { return nil }
+        let url = dir.standardizedFileURL.appendingPathComponent(rel).standardizedFileURL
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
     private static func findInTree(_ dir: URL, _ name: String) -> URL? {
         let here = dir.appendingPathComponent(name); if FileManager.default.fileExists(atPath: here.path) { return here }
         guard let walk = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return nil }
@@ -701,7 +711,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                   for (let i = 0; i < 600 && !window.app?.openFile; i++) await new Promise((r) => setTimeout(r, 100)); // the app starts once its geometry kernels have loaded
                   if (f.error) { alert('Unable to open ' + (f.name || 'the file') + ': ' + f.error); return; }
                   if (!window.app?.openFile) return;
-                  await (window.app.openFromSystem || window.app.openFile).call(window.app, new File([f.text], f.name), null, f.token ? { token: f.token, name: f.name } : null);
+                  await (window.app.openFromSystem || window.app.openFile).call(window.app, new File([f.data != null ? Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0)) : f.text], f.name), null, f.token ? { token: f.token, name: f.name } : null);
                 }).catch((e) => console.warn('Open from Finder', e));
                 """, arguments: ["f": FileWindows.opened(url)], in: nil, in: .page, completionHandler: nil)
         }

@@ -2,6 +2,7 @@
 // traced picture. The fonts are open-licence and stored with the app (vendor/fonts), so this works with no internet.
 import * as opentype from '../../vendor/opentype.module.js';
 import ClipperLib from '../../vendor/clipper.module.js';
+import { keptData } from '../io/fontread.js';
 
 export const FONT_LIST = [
   { name: 'Roboto', file: 'roboto', bold: true, sub: ['latin', 'latin-ext', 'cyrillic'] },
@@ -23,8 +24,36 @@ const cache = new Map(); // "name|bold" -> parsed fonts, or a promise while they
 const keyOf = (name, bold) => `${name}|${bold ? 1 : 0}`;
 const entry = (name) => FONT_LIST.find((f) => f.name === name) || FONT_LIST[0];
 
+// ---------- the user's own fonts (io/fontread.js reads and keeps them) ----------
+const own = new Map(); // name -> its styles, [{ id, name, bold, italic }]
+export const ownFonts = () => [...own.keys()].sort((a, b) => a.localeCompare(b));
+export const hasFont = (name) => !name || own.has(name) || FONT_LIST.some((f) => f.name === name);
+/** The names to choose from, the user's own first; also the one a text has now, when it is not on this device. */
+export const fontNames = (now) => [...(hasFont(now) ? [] : [now]), ...ownFonts(), ...FONT_LIST.map((f) => f.name)];
+/** Adds styles read from files (or the list kept on the device, without the files). A style that is there already is replaced. A name 2DCAD has itself gets "(own)", so parts made with 2DCAD's font do not change. */
+export function addOwnFonts(faces) {
+  return faces.map((f) => {
+    const name = FONT_LIST.some((x) => x.name.toLowerCase() === f.name.toLowerCase()) ? `${f.name} (own)` : f.name; const a = { ...f, name, bold: !!f.bold, italic: !!f.italic }; a.id = `${name}|${+a.bold}|${+a.italic}`; const { data, font, ...plain } = a;
+    own.set(name, [...(own.get(name) || []).filter((x) => x.id !== a.id), plain]); cache.delete('own|' + a.id); if (font) cache.set('own|' + a.id, styled([font], a)); return a;
+  });
+}
+/** Takes a font out of the list; returns the ids of its styles. */
+export function removeOwnFont(name) { const ids = (own.get(name) || []).map((f) => f.id); own.delete(name); for (const id of ids) cache.delete('own|' + id); return ids; }
+const styled = (fonts, f) => Object.assign(fonts, { italic: f.italic });
+/** The style nearest to what is asked: bold first, then italic (which can be made by leaning the letters). */
+const nearest = (name, bold, italic) => own.get(name).slice().sort((a, b) => ((a.bold !== !!bold) - (b.bold !== !!bold)) * 2 + ((a.italic !== !!italic) - (b.italic !== !!italic)))[0];
+/** Letters of the text that the font does not have. */
+export const missingLetters = (fonts, text) => [...new Set([...String(text)].filter((ch) => /\S/.test(ch) && !fonts.some((f) => glyphOf(f, ch))))];
+/** A character's number in a font, 0 when it has none. Symbol fonts keep theirs at F000. */
+const glyphOf = (f, ch) => f.charToGlyphIndex(ch) || (ch.codePointAt(0) < 256 ? f.charToGlyphIndex(String.fromCharCode(0xf000 + ch.codePointAt(0))) : 0) || 0;
+
 /** Parsed font files for a family, or null until they have loaded (loading starts on the first call). */
-export function fontsReady(name, bold, onLoaded) {
+export function fontsReady(name, bold, onLoaded, italic = false) {
+  if (own.has(name)) {
+    const f = nearest(name, bold, italic), id = 'own|' + f.id, have = cache.get(id); if (Array.isArray(have)) return have;
+    if (!have) { const p = keptData(f.id).then((data) => { const fonts = styled([opentype.parse(data)], f); if (cache.get(id) === p) cache.set(id, fonts); return fonts; }).catch((e) => { console.warn(name, e); if (cache.get(id) === p) cache.delete(id); return []; }); cache.set(id, p); }
+    if (onLoaded) cache.get(id).then(onLoaded); return null;
+  }
   const F = entry(name); const useBold = bold && F.bold; const k = keyOf(F.name, useBold); const got = cache.get(k);
   if (Array.isArray(got)) return got;
   if (!got) {
@@ -57,9 +86,9 @@ export function outlineText(fonts, text, h, o = {}) {
   String(text).split('\n').forEach((line, row) => {
     let x = 0, prev = null; const baseY = row * h * 1.2;
     for (const ch of line) {
-      const font = fonts.find((f) => f.charToGlyphIndex(ch) > 0) || fonts[0]; const g = font.charToGlyph(ch); const scale = h / font.unitsPerEm;
+      const font = fonts.find((f) => glyphOf(f, ch)) || fonts[0]; const g = font.glyphs.get(glyphOf(font, ch)); const scale = h / font.unitsPerEm;
       if (prev && prev.font === font) x += font.getKerningValue(prev.g, g) * scale;
-      for (const l of flatten(g.getPath(x, baseY, h).commands, tol)) raw.push(l.map(([px, py]) => [px + (o.italic ? 0.2 * (baseY - py) : 0), -py]));
+      for (const l of flatten(g.getPath(x, baseY, h).commands, tol)) raw.push(l.map(([px, py]) => [px + (o.italic && !fonts.italic ? 0.2 * (baseY - py) : 0), -py]));
       x += g.advanceWidth * scale; prev = { font, g };
     }
   });

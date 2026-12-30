@@ -11,6 +11,7 @@ import { edgeFrames,
   signedVolume, openEdgeCount, offsetSolid, shellSolid, draftFaces, edgeBlendTool, setbacksOnBody, edgeConvex, cornerCentre, cornerCutter, absorbSpecks, rayMesh, castAll, polyOffset2D, bboxOf, mergeGeoms, MB, orient, makeGeom, pathFrames, cleanup, planeOutlineLoops,
 } from '../geom/mesh.js';
 import { profileCutters, outlineCutters, ringCutter } from './profile-chamfer.js';
+import { STL_FEATURES, placed, about, boxAll, rotation } from './stlfeatures.js';
 import { THREAD_SIZES, pitchesOf, threadSpec, sizeForDiameter } from './threads.js';
 import { kernel, brepOf, loadSolid, circlesOf, meshExact, boxExact, exactFilletPicks, prismExact, isValidExact, threadExact, knurlExact, THREAD_FUZZY, extrudeExact, revolveExact, sweepExact, loftExact, booleanExact, turnEnd, edgeBetween, filletExact, chamferExact, transformExact, shellExact, shellRecut, expectFailure, volumeOf, commonMesh, kernelSuspect, carefulMeasures, loosenessOf, touchesItself } from '../geom/kernel.js';
 
@@ -86,7 +87,7 @@ function nextSurfaceEnd(ctx, fr, dir, faces, z0, isCut) {
   const rays = []; // per sample: [{ d, plane }]
   for (const q of samples) {
     const P = fr.to3(q).addScaledVector(dir, z0 + 1e-4); const hits = castAll(meshes, P, dir); if (!hits.length) continue;
-    rays.push(hits.map((h) => { const bi = meshes.indexOf(h.object); const fid = h.object.geometry.attributes.faceId.array[h.face.a]; const F = topos[bi]?.faces.get(fid); return { d: h.distance, F }; }).filter((x) => x.F));
+    rays.push(hits.map((h) => { const bi = meshes.indexOf(h.object); const fid = h.object.geometry.attributes.faceId.array[h.face.a]; const F = topos[bi]?.faces.get(fid); return { d: h.distance, F, here: h.distance < SKIN && !brepOf(bodies[bi]?.geom) && F?.planar && F.normal.dot(dir) * (isCut ? -1 : 1) > 0.99 }; }).filter((x) => x.F && !x.here)); /* here: an uneven STL face the sketch lies on is not the next one */ if (!rays[rays.length - 1].length) rays.pop();
   }
   if (!rays.length) return null;
   const cands = []; for (const R of rays) for (const h of R) cands.push(h);
@@ -104,7 +105,7 @@ function nextSurfaceEnd(ctx, fr, dir, faces, z0, isCut) {
       return { fn: (q) => { const P = fr.to3(q).addScaledVector(dir, z0 + 1e-4); const h = castAll(meshes, P, dir).find((x) => { const bi = meshes.indexOf(x.object); return topos[bi]?.faces.get(x.object.geometry.attributes.faceId.array[x.face.a]) === F; }); return (h ? h.distance : d0) + z0 + 1e-4; } };
     }
     const pl = Frame.fromPointNormal(c.F.point, c.F.normal); const den = pl.n.dot(dir); if (Math.abs(den) < 1e-9) continue;
-    if (exactMore() && Math.abs(Math.abs(pl.n.dot(fr.n)) - 1) < 1e-9) { let z = pl.o.clone().sub(fr.o).dot(pl.n) / den - z0; if (isCut && c.F.normal.dot(dir) > 0) z += 1e-3; if (Math.abs(z) > 1e-6) return { z }; } /* a flat face parallel to the sketch is one depth: built on the exact kernel. A cut that ends on a face where the material ends goes a hair past it: ending exactly on it left a skin of no thickness over the hole */
+    if (exactMore() && Math.abs(Math.abs(pl.n.dot(fr.n)) - 1) < (ctx.bodies.every((b) => brepOf(b.geom)) ? 1e-9 : 1e-6)) { let z = pl.o.clone().sub(fr.o).dot(pl.n) / den - z0; if (isCut && c.F.normal.dot(dir) > 0) z += 1e-3; if (Math.abs(z) > 1e-6) return { z }; } /* a flat face parallel to the sketch is one depth: built on the exact kernel. A cut that ends on a face where the material ends goes a hair past it: ending exactly on it left a skin of no thickness over the hole */
     return { fn: (q) => pl.o.clone().sub(fr.to3(q)).dot(pl.n) / den };
   }
   return null;
@@ -187,6 +188,26 @@ function snapArcsToModel(ctx, S, faces) {
   globalThis.cad2dLog?.(`profile arcs snapped to the part's edges: ${[...target.entries()].filter(([, t]) => t).map(([id, t]) => `#${id} r ${t.r.toFixed(4)}`).join(', ')}`);
   return out;
 }
+/** A mesh body's flat face is flat only to the last digits of its points (an STL keeps about seven), so a cut that starts or ends on it stopped a
+ *  few millionths of a millimetre short in places and left a skin of no thickness; a boss there left a gap as thin. How far the extrude has to go
+ *  past `z` (along dir, from the sketch plane's origin) to be clear of such a face: 0 when there is none. `side` -1 the start, 1 the end. */
+const SKIN = 0.05;
+function pastMeshFace(ctx, fr, dir, faces, z, side, isCut, hit) {
+  const lean = dir.dot(fr.n); if (Math.abs(Math.abs(lean) - 1) > 1e-9) return 0;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const F of faces) for (const [x, y] of F.outer) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  const want = isCut ? side : -side; let far = -1; const A = new THREE.Vector3(), Bv = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3(), E = new THREE.Vector3();
+  for (const b of ctx.bodies) {
+    if (brepOf(b.geom)) continue; const P = b.geom.attributes.position.array; let mine = false;
+    for (let i = 0; i < P.length; i += 9) {
+      A.fromArray(P, i).sub(fr.o); const a = A.dot(dir) - z; if (Math.abs(a) > SKIN) continue; Bv.fromArray(P, i + 3).sub(fr.o); const c = Bv.dot(dir) - z; if (Math.abs(c) > SKIN) continue; C.fromArray(P, i + 6).sub(fr.o); const e = C.dot(dir) - z; if (Math.abs(e) > SKIN) continue;
+      const u = [A.dot(fr.x), Bv.dot(fr.x), C.dot(fr.x)], v = [A.dot(fr.y), Bv.dot(fr.y), C.dot(fr.y)]; if (Math.max(...u) < x0 || Math.min(...u) > x1 || Math.max(...v) < y0 || Math.min(...v) > y1) continue;
+      N.subVectors(Bv, A).cross(E.subVectors(C, A)).normalize(); if (N.dot(dir) * want < 0.99) continue;
+      far = Math.max(far, a * side, c * side, e * side, 0); mine = true;
+    }
+    if (mine) hit.add(b.id);
+  }
+  return far < 0 ? 0 : far + 1e-3;
+}
 function extrudeTool(ctx, f, isCut) {
   const p = f.p; let { S, faces } = profileFaces(ctx, p.sketch, p.contours);
   const fr = S.frame.clone();
@@ -201,7 +222,6 @@ function extrudeTool(ctx, f, isCut) {
   if (p.from === 'Surface/Face/Plane' && p.fromRef) { const pf = ctx.resolvePlane(p.fromRef); if (pf) base0 = pf.o.clone().sub(fr.o).dot(pf.n) / pf.n.dot(fr.n); }
   let n = fr.n.clone(); if (isCut) n.negate(); if (p.dirRef) { const d = ctx.resolveDir(p.dirRef); if (d) { n = d.clone(); if (n.dot(fr.n) < 0 !== !!isCut) n.negate(); } }
   const d1 = p.rev1 ? n.clone().negate() : n.clone();
-  const geoms = [];
   const mk = (dir, kind, d, ref, off, draft, draftOut, bodyRef, mid) => {
     /* the start (From) is a place along the sketch plane's normal, the same for both directions and for a cut or a reversed one: along this direction it is that far divided by how much the direction leans to the normal */
     const along = dir.dot(fr.n); const base = Math.abs(along) > 1e-9 ? base0 / along : base0;
@@ -216,6 +236,9 @@ function extrudeTool(ctx, f, isCut) {
   const e1 = p.end1 || 'Blind';
   const O = [mk(d1, e1, p.d1, p.ref1, p.off1, p.draft1 ? p.draftA1 : 0, p.draftOut1, p.body1, e1 === 'Mid Plane')];
   if (p.dir2 && e1 !== 'Mid Plane' && e1 !== 'Through All - Both') O.push(mk(d1.clone().negate(), p.end2 || 'Blind', p.d2, p.ref2, p.off2, p.draft2 ? p.draftA2 : 0, p.draftOut2, p.body2, false));
+  const plain = O.map((o) => ({ ...o })), hit = new Set();
+  if (!allExact && (isCut || p.merge !== false)) for (const o of O) { o.z0 -= pastMeshFace(ctx, fr, o.dir, faces, o.z0, -1, isCut, hit); if (!o.endFn) o.z1 += pastMeshFace(ctx, fr, o.dir, faces, o.z1, 1, isCut, hit); }
+  const make = (O) => {
   /* both directions straight from the sketch plane (no draft, no end on a surface): one solid from end to end, its far start face named as Direction 2's end. Joining two halves at the sketch plane went wrong on the iPad (one half drawn as a cone) */
   if (O.length === 2 && Math.abs(base0) < 1e-9 && O.every((o) => !o.endFn && !o.draft)) O.splice(0, 2, { ...O[0], z0: -O[1].z1, both: true });
   /* the exact kernel, where it covers the case: no draft, thin wall, end on a surface, or cut outside the profile yet */
@@ -224,12 +247,15 @@ function extrudeTool(ctx, f, isCut) {
     try { const g = meshExact(build(faces)); if (retry.length) g.userData.retryExact = retry.map((fc) => () => build(fc)); return g; }
     catch (e) { console.warn(`${f.name}: exact extrude failed, using the mesh`, e); }
   }
-  geoms.push(extrudeRegions(O[0])); if (O[0].both) remapFaces(geoms[0], (x) => (x % 4096 === 1 ? FACE(f.uid, 3) : x));
+  const geoms = []; geoms.push(extrudeRegions(O[0])); if (O[0].both) remapFaces(geoms[0], (x) => (x % 4096 === 1 ? FACE(f.uid, 3) : x));
   if (O[1]) { const g2 = extrudeRegions(O[1]); remapFaces(g2, (x) => (x % 4096 === 2 ? FACE(f.uid, 3) : x % 4096 === 1 ? FACE(f.uid, 4) : x)); geoms.push(g2); }
   let tool = geoms.length > 1 ? csg(geoms[0], geoms[1], 'union') : geoms[0];
   if (isCut && p.flipSide) { // cut away the material outside the profile
     const big = ctx.bigSize(); const b = bboxOf(tool); const pad = big; const box = boxFromFrame(fr, S, pad, b, f.uid, d1, base0, tool); tool = csg(box, tool, 'subtract');
   }
+  return tool;
+  };
+  const tool = make(O); if (isCut && hit.size && ctx.bodies.some((b) => !hit.has(b.id))) tool.userData.others = { hit, make: () => make(plain) }; /* a body that only touches there keeps its face: it is cut to the length as asked */
   return tool;
 }
 function boxFromFrame(fr, S, pad, b, uid, dir, base, tool) { // big prism spanning the tool's depth range
@@ -871,7 +897,7 @@ function blendRun(ctx, f, kind, params) { (ctx.blends ||= new Set()).add(f.uid);
       if (kind !== 'fillet') return null; const at = T.edges.filter((e) => !e.closed && (e.pts[0].distanceTo(V) < 1e-4 || e.pts[e.pts.length - 1].distanceTo(V) < 1e-4));
       if (at.length !== 3 || !at.every((e) => picked.has(e) && edgeConvex(T, e))) return null; const faces = [...new Set(at.flatMap((e) => e.faces))]; if (faces.length !== 3 || faces.includes(-1)) return null;
       K.faces = faces; K.C = cornerCentre(T, faces, V, params.r); return K.C ? K : null; };
-    const made = chains.map((ch, ci) => { const pp = kind === 'chamfer' && f.p.flip ? { ...params, d1: params.d2, d2: params.d1 } : { ...params }; const ks = [0, 1].map((w) => { const V = endOf(ch, w); return V ? cornerAt(V) : null; });
+    const made = chains.map((ch, ci) => { const pp = kind === 'chamfer' && f.p.flip ? { ...params, d1: params.d2, d2: params.d1 } : { ...params }; pp.past = !brepOf(body.geom); const ks = [0, 1].map((w) => { const V = endOf(ch, w); return V ? cornerAt(V) : null; });
       if (ks.some(Boolean)) pp.corner = ks.map((K) => K?.C || null); const m = edgeBlendTool(T, ch, kind, pp, FACE(f.uid, 16 + (k++ % 4000))); ks.forEach((K, w) => K && K.members.push(m.endOut[w])); return m; });
     const cornerGeoms = []; for (const K of corners) { if (!K.C || K.members.length !== 3) continue; const g = cornerCutter(T, K.faces, K.V, K.C, params.r, K.members, FACE(f.uid, 16 + (k++ % 4000))); if (g) cornerGeoms.push(g); }
     if (cornerGeoms.length) made.push({ geom: cornerGeoms.length > 1 ? mergeGeoms(cornerGeoms) : cornerGeoms[0], convex: true, setbacks: [], size: params.r }); /* corners never touch each other, so one boolean takes them all */
@@ -1005,7 +1031,7 @@ export const FEATURES = {
         let mx = -1; for (let t = 0; t < face.length; t++) if (face[t] > mx) mx = face[t]; k += mx + 1;
         const k0 = k - mx - 1; let g = null; /* the exact solid read from the file (since plan 3.1.5): its faces in the same order as the triangles' */
         if (B.brep && kernel()) { try { g = meshExact(loadSolid({ bytes: b64.dec(B.brep, Uint8Array), n: B.n, faces: Array.from({ length: B.n }, (_, i) => ({ i, id: FACE(f.uid, 1 + ((k0 + i) % 4000)), rev: false })) })); } catch (e) { g = null; console.warn(`${f.name}: the exact solid could not be read, using the mesh`, e); } }
-        ctx.addBoss(g || orient(cleanup(makeGeom(Array.from(pos), fids))), false, f.uid, B.name || f.name);
+        ctx.addBoss(g || (B.clean ? makeGeom(pos, fids) : orient(cleanup(makeGeom(Array.from(pos), fids)))), false, f.uid, B.name || f.name);
       }
     },
   },
@@ -1465,17 +1491,19 @@ export const FEATURES = {
   },
   moveBody: {
     title: 'Body-Move/Copy', icon: 'moveCopyBodies', kind: 'mod', uses: () => [],
-    defaults: () => ({ bodies: [], copy: false, n: 1, dx: 0, dy: 0, dz: 0, axis: null, ang: 0 }),
-    pm: () => [{ title: 'Bodies to Move/Copy', fields: [{ type: 'sel', key: 'bodies', filter: ['body'], icon: 'solidBodies', color: 'c1' }, { type: 'check', key: 'copy', label: 'Copy' }, { type: 'int', key: 'n', icon: 'copy', min: 1, when: (q) => q.copy }] }, { title: 'Translate', fields: [{ type: 'num', key: 'dx', unit: 'mm', label: 'ΔX' }, { type: 'num', key: 'dy', unit: 'mm', label: 'ΔY' }, { type: 'num', key: 'dz', unit: 'mm', label: 'ΔZ' }] }, { title: 'Rotate', fields: [{ type: 'sel', key: 'axis', filter: ['axis', 'edge', 'skline'], icon: 'refAxis', single: true }, { type: 'num', key: 'ang', unit: 'deg', icon: 'angle' }] }],
+    defaults: () => ({ bodies: [], copy: false, n: 1, dx: 0, dy: 0, dz: 0, rx: 0, ry: 0, rz: 0, axis: null, ang: 0 }),
+    pm: (p) => [{ title: 'Bodies to Move/Copy', fields: [{ type: 'sel', key: 'bodies', filter: ['body'], icon: 'solidBodies', color: 'c1' }, { type: 'check', key: 'copy', label: 'Copy' }, { type: 'int', key: 'n', icon: 'copy', min: 1, when: (q) => q.copy }] }, { title: 'Translate', fields: [{ type: 'num', key: 'dx', unit: 'mm', label: 'ΔX' }, { type: 'num', key: 'dy', unit: 'mm', label: 'ΔY' }, { type: 'num', key: 'dz', unit: 'mm', label: 'ΔZ' }] }, { title: 'Rotate about its middle', fields: ['x', 'y', 'z'].map((a) => ({ type: 'num', key: 'r' + a, unit: 'deg', label: `About ${a.toUpperCase()}` })) }, { title: 'Rotate about an axis', collapsed: !p?.axis, fields: [{ type: 'sel', key: 'axis', filter: ['axis', 'edge', 'skline'], icon: 'refAxis', single: true, optional: true }, { type: 'num', key: 'ang', unit: 'deg', icon: 'angle' }] }],
     build(ctx, f) {
-      const p = f.p; const bs = (p.bodies || []).map((r) => ctx.bodies.find((b) => b.id === r.id)).filter(Boolean); if (!bs.length) throw new Error('Select bodies');
-      let M = translation(new THREE.Vector3(p.dx, p.dy, p.dz)); const A = p.axis ? ctx.resolveAxis(p.axis) : null; if (A && p.ang) M = M.multiply(rotationAbout(A.p, A.d, rad(p.ang)));
+      const p = f.p; let bs = (p.bodies || []).map((r) => ctx.bodies.find((b) => b.id === r.id)).filter(Boolean); if (!bs.length && !p.bodies?.length && ctx.bodies.length === 1) bs = [...ctx.bodies]; /* the only body needs no picking */ if (!bs.length) throw new Error('Select bodies');
+      let M = translation(new THREE.Vector3(p.dx, p.dy, p.dz)); const A = p.axis ? ctx.resolveAxis(p.axis) : null; if (A && p.ang) M = M.multiply(rotationAbout(A.p, A.d, rad(p.ang))); if (p.rx || p.ry || p.rz) M = M.multiply(about(boxAll(bs).getCenter(new THREE.Vector3()), rotation(p)));
       for (const b of bs) {
-        if (p.copy) { let Mi = new THREE.Matrix4(); for (let i = 1; i <= Math.max(1, p.n); i++) { Mi = Mi.clone().multiply(M); ctx.bodies.push({ id: `${f.uid}-${i}-${b.id}`, geom: remapFaces(transformGeom(b.geom, Mi), (x) => FACE(f.uid, ((x % 4096) % 256) + 256 * (i % 16))), name: f.name, uid: f.uid }); } }
-        else ctx.replaceBody(b, transformGeom(b.geom, M));
+        if (p.copy) { let Mi = new THREE.Matrix4(); for (let i = 1; i <= Math.max(1, p.n); i++) { Mi = Mi.clone().multiply(M); ctx.bodies.push({ id: `${f.uid}-${i}-${b.id}`, geom: placed(b.geom, Mi, (x) => FACE(f.uid, ((x % 4096) % 256) + 256 * (i % 16))), name: f.name, uid: f.uid }); } }
+        else ctx.replaceBody(b, placed(b.geom, M));
       }
     },
   },
+  // ======================= the STL tab (stlfeatures.js) =======================
+  ...STL_FEATURES,
   // ======================= reference geometry =======================
   plane: {
     title: 'Plane', icon: 'refPlane', kind: 'ref', uses: () => [],

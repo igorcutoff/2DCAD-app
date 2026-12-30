@@ -175,7 +175,7 @@ final class FileWindows: NSObject, WKScriptMessageHandlerWithReply, UIDocumentPi
     private var waitingMany: (([URL]) -> Void)? // a window where several files can be picked at once
     private static let linksKey = "2dcadcam.fileLinks"
     private static let foldersKey = "2dcadcam.grantedFolders" // folders the person has chosen in Files: parts of an assembly in them are found by name
-    private static let readable: Set<String> = ["2dcad", "2dasm", "json", "step", "stp", "dxf"]
+    private static let readable: Set<String> = ["2dcad", "2dasm", "json", "step", "stp", "dxf", "stl"]
     private static let writable: Set<String> = ["2dcad", "2dasm", "stl", "step", "stp"] // STL and STEP too: Google Drive never replaces on export (a second file of the same name appears), so the app writes into the remembered file instead
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
@@ -193,7 +193,7 @@ final class FileWindows: NSObject, WKScriptMessageHandlerWithReply, UIDocumentPi
             let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data], asCopy: false) /* .data: Google Drive greys itself out for .item */
             choose(picker) { url in
                 guard let url else { replyHandler(["cancelled": true], nil); return }
-                guard Self.readable.contains(url.pathExtension.lowercased()) else { replyHandler(["error": "That is not a 2DCAD, STEP or DXF file"], nil); return }
+                guard Self.readable.contains(url.pathExtension.lowercased()) else { replyHandler(["error": "That is not a 2DCAD, STEP, DXF or STL file"], nil); return }
                 let link = Self.writable.contains(url.pathExtension.lowercased()) ? Self.remember(url) : nil
                 DispatchQueue.global(qos: .userInitiated).async {
                     var out = Self.read(url)
@@ -226,15 +226,18 @@ final class FileWindows: NSObject, WKScriptMessageHandlerWithReply, UIDocumentPi
             host.present(picker, animated: true)
         case "near": // a part of an assembly, by name, in the assembly's own folder: through the Library folder it came from, or a folder chosen in Files that holds it
             guard let token, let name = q["name"] as? String, !name.isEmpty, (name as NSString).lastPathComponent == name else { replyHandler(Self.gone, nil); return }
-            var folderToken: String? = nil, rel = name
+            let there = q["rel"] as? String ?? "", bits = there.components(separatedBy: "/") // exactly there (from the assembly's folder); only at or below it: the iPad reads only inside a chosen folder
+            if !there.isEmpty, bits.last != name || bits.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) { replyHandler(Self.gone, nil); return }
+            let want = there.isEmpty ? name : there
+            var folderToken: String? = nil, rel = want
             if token.hasPrefix("lib:") {
                 let parts = token.split(separator: ":", maxSplits: 2).map(String.init); guard parts.count == 3 else { replyHandler(Self.gone, nil); return }
-                folderToken = parts[1]; let sub = (parts[2] as NSString).deletingLastPathComponent; rel = sub.isEmpty ? name : sub + "/" + name
+                folderToken = parts[1]; let sub = (parts[2] as NSString).deletingLastPathComponent; rel = sub.isEmpty ? want : sub + "/" + want
             } else if let asm = Self.linked(token) {
                 let dir = asm.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path
                 for ft in (UserDefaults.standard.stringArray(forKey: Self.foldersKey) ?? []).reversed() {
                     guard let f = Self.linked(ft) else { continue }; let fp = f.resolvingSymlinksInPath().standardizedFileURL.path
-                    if dir == fp || dir.hasPrefix(fp + "/") { folderToken = ft; let sub = String(dir.dropFirst(fp.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/")); rel = sub.isEmpty ? name : sub + "/" + name; break }
+                    if dir == fp || dir.hasPrefix(fp + "/") { folderToken = ft; let sub = String(dir.dropFirst(fp.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/")); rel = sub.isEmpty ? want : sub + "/" + want; break }
                 }
             }
             guard let ft = folderToken, let folder = Self.linked(ft) else { replyHandler(Self.gone, nil); return }
@@ -487,8 +490,9 @@ final class FileWindows: NSObject, WKScriptMessageHandlerWithReply, UIDocumentPi
             guard FileManager.default.fileExists(atPath: place.path) else { out = gone; return } // moved or deleted: the assembly offers Locate
             do {
                 let data = try Data(contentsOf: place)
-                let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? ""
-                out = ["name": url.lastPathComponent, "text": text, "path": place.path] // where it is, so two files of the same name can be told apart
+                out = ["name": url.lastPathComponent, "path": place.path] // where it is, so two files of the same name can be told apart
+                if url.pathExtension.lowercased() == "stl" { out["data"] = data.base64EncodedString() } // mostly binary: as text it would be damaged
+                else { out["text"] = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? "" }
                 if let when = (try? place.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate { out["modified"] = ISO8601DateFormatter().string(from: when) }
             } catch { out = ["error": error.localizedDescription] }
         }

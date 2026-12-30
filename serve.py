@@ -24,7 +24,7 @@ import base64, datetime, http.server, socketserver, sys, os, functools, json, se
 
 MAX_BODY = 200 * 1024 * 1024
 WRITABLE = ('.2dcad', '.2dasm')
-READABLE = WRITABLE + ('.step', '.stp', '.dxf')
+READABLE = WRITABLE + ('.step', '.stp', '.dxf', '.stl')
 EXPORTS = WRITABLE + ('.step', '.stp', '.stl', '.dxf', '.dwg')  # what File > Save As can write
 LOOPBACK = ('127.0.0.1', '::1', '::ffff:127.0.0.1')
 STORE = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'), '2DCADCAM', 'linked-files.json')
@@ -369,7 +369,7 @@ o = dict(parent=root, title=a['title'], initialdir=a.get('dir') or None, filetyp
 p = filedialog.askdirectory(parent=root, title=a['title'], initialdir=a.get('dir') or None, mustexist=True) if a.get('folder') else filedialog.asksaveasfilename(initialfile=a.get('name') or '', defaultextension=a.get('ext') or '', **o) if a['save'] else filedialog.askopenfilename(**o)
 sys.stdout.write(json.dumps(p or ''))
 '''
-OPEN_TYPES = [['2DCAD files', '*.2dcad *.2dasm *.step *.stp *.dxf'], ['2DCAD Part', '*.2dcad'], ['2DCAD Assembly', '*.2dasm'], ['STEP', '*.step *.stp'], ['DXF', '*.dxf']]
+OPEN_TYPES = [['2DCAD files', '*.2dcad *.2dasm *.step *.stp *.dxf *.stl'], ['2DCAD Part', '*.2dcad'], ['2DCAD Assembly', '*.2dasm'], ['STEP', '*.step *.stp'], ['DXF', '*.dxf'], ['STL', '*.stl']]
 
 
 def pick_file(save, name='', folder='', ext='', types=None):
@@ -428,6 +428,16 @@ def link(path):
         return tok
 
 
+PICKED = set()  # files chosen in the Save As window and not written yet: only these may be made new by 'save'
+
+
+def picked(path):
+    """The token for a file chosen in the Save As window. It may not exist yet: the first save makes it."""
+    with _lock:
+        PICKED.add(os.path.normcase(os.path.abspath(path)))
+    return link(path)
+
+
 def linked(tok):
     with _lock:
         return load_store()['tokens'].get(tok) if isinstance(tok, str) else None
@@ -447,8 +457,27 @@ def read_text(path):
         return b.decode('latin-1')
 
 
+def contents(path):
+    """What the page gets: text, or the bytes themselves (base64) for an STL, which is mostly binary and would not survive as text."""
+    if path.lower().endswith('.stl'):
+        with open(path, 'rb') as f:
+            return {'data': base64.b64encode(f.read()).decode('ascii')}
+    return {'text': read_text(path)}
+
+
 def write_text(path, text):
     return write_bytes(path, text.encode('utf-8'))
+
+
+def beside(top, rel, name):
+    """The part file at the place an assembly remembers, from its own folder ('sub/Nut.2dcad', '../parts/Nut.2dcad'). Part files only."""
+    bits = rel.split('/'); up = 0
+    while up < len(bits) and bits[up] == '..':
+        up += 1
+    if up > 8 or bits[-1] != name or not name.lower().endswith('.2dcad') or any(b in ('', '.', '..') or '\\' in b or ':' in b for b in bits[up:]):
+        return None
+    path = os.path.normpath(os.path.join(top, *bits))
+    return path if os.path.isfile(path) else None
 
 
 def find_in_tree(top, name):
@@ -630,8 +659,8 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
             if not path:
                 return {'cancelled': True}
             if not path.lower().endswith(READABLE):
-                raise ValueError('That is not a 2DCAD, STEP or DXF file')
-            text = read_text(path); out = {'name': os.path.basename(path), 'text': text}
+                raise ValueError('That is not a 2DCAD, STEP, DXF or STL file')
+            out = {'name': os.path.basename(path), **contents(path)}
             if path.lower().endswith(WRITABLE):
                 out['token'] = link(path)
             return out
@@ -639,7 +668,7 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
             path = linked(q.get('token'))
             if not path or not path.lower().endswith(READABLE) or not os.path.isfile(path):
                 raise LookupError('The file is no longer there')
-            return {'name': os.path.basename(path), 'text': read_text(path), 'path': path,
+            return {'name': os.path.basename(path), **contents(path), 'path': path,
                     'modified': datetime.datetime.fromtimestamp(os.path.getmtime(path), datetime.timezone.utc).isoformat()}
         if what == 'reveal':  # File Location > Show in Folder: Explorer (or Finder) with the file selected
             path = linked(q.get('token'))
@@ -663,10 +692,11 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
             asm = linked(q.get('token')); name = str(q.get('name') or '')
             if not asm or not name or os.path.basename(name) != name:
                 raise LookupError('The file is no longer there')
-            path = find_in_tree(os.path.dirname(asm), name)
+            rel = str(q.get('rel') or '')  # exactly there (from the assembly's folder), else anywhere below by name
+            path = beside(os.path.dirname(asm), rel, name) if rel else find_in_tree(os.path.dirname(asm), name)
             if not path or not path.lower().endswith(READABLE):
                 raise LookupError('The file is no longer there')
-            out = {'name': name, 'text': read_text(path)}
+            out = {'name': name, **contents(path)}
             if path.lower().endswith(WRITABLE):
                 out['token'] = link(path)
             return out
@@ -674,7 +704,8 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
             path = linked(q.get('token'))
             if not path or not os.path.isdir(os.path.dirname(path)):
                 raise LookupError('The file is no longer there')
-            if not os.path.isfile(path):  # moved, renamed or deleted: Save never makes a new file at the old place (a Google Drive file kept only online is still listed, so it is not taken for gone)
+            key = os.path.normcase(os.path.abspath(path))
+            if not os.path.isfile(path) and key not in PICKED:  # moved, renamed or deleted: Save never makes a new file at the old place (a Google Drive file kept only online is still listed, so it is not taken for gone)
                 try:
                     os.listdir(os.path.dirname(path))
                 except OSError as e:
@@ -684,6 +715,8 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
                 write_bytes(path, base64.b64decode(q['data']))
             else:
                 write_text(path, q['text'])
+            with _lock:
+                PICKED.discard(key)  # written: from now on it is a file like any other
             return {'name': os.path.basename(path)}
         if what == 'pick':  # the Save As window with every type: nothing is written until the file is ready
             types = [[str(t[0]), str(t[1])] for t in q.get('types') or []]; ext = str(q.get('ext') or '.2dcad')
@@ -694,7 +727,7 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
                 path += ext
             if not path.lower().endswith(EXPORTS):
                 raise ValueError('That type of file cannot be saved here')
-            return {'name': os.path.basename(path), 'token': link(path)}
+            return {'name': os.path.basename(path), 'token': picked(path)}
         if what == 'saveas':
             ext = '.2dasm' if q.get('ext') == '.2dasm' else '.2dcad'
             path = pick_file(True, name=str(q.get('name') or ''), folder=last_dir(), ext=ext)

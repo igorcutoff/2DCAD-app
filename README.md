@@ -9,7 +9,7 @@ the 2D drawing, and write the G-code to cut it. The same app and the same files 
   artwork are original; 2DCAD is not connected with or endorsed by Dassault Systèmes.
 - **Works offline**, with files on your own disk, iPad or cloud folder.
 
-**Status: beta, the first public release.** It is free (MIT licence) and made by one person, and until now only that person
+**Status: beta.** It is free (MIT licence) and made by one person, and until now only that person
 has used it, on their own computers. Expect faults, keep copies of your work, and check what matters with another program. Please
 report what goes wrong under **Issues**, with the file if you can share it.
 
@@ -106,7 +106,7 @@ fixtures. See [CAM_DESIGN.md](CAM_DESIGN.md).
 |---|---|---|
 | 2DCAD part (`.2dcad`) and assembly (`.2dasm`) | yes | yes |
 | STEP (AP214, AP242) | yes | yes |
-| STL | no | yes |
+| STL | yes, as a mesh part to measure, cut and join, with an STL tab to repair, change and convert it to an exact solid | yes |
 | DXF | yes, as a sketch to extrude | yes, from faces, edges, views and drawings |
 | PDF, G-code | no | yes |
 

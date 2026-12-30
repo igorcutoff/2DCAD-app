@@ -8,8 +8,9 @@
 // Uses the File System Access API (Chrome / Edge) for real Windows dialogs; other browsers get an in-app
 // Save As dialog and a download.
 import { dialog, alertBox, toast } from '../ui/widgets.js';
-import { serverFilesReady, serverOpen, serverSave, serverSaveAs, serverPick, serverWriteBlob, inIPadApp, nativeSaveAs, nativeReplacePick, nativeRemove, nativeFolderSaves, nativeOpenMany } from './localfiles.js';
+import { serverFilesReady, serverOpen, fileOf, serverRead, serverSave, serverSaveAs, serverPick, serverWriteBlob, inIPadApp, nativeSaveAs, nativeReplacePick, nativeRemove, nativeFolderSaves, nativeOpenMany } from './localfiles.js';
 import { icon } from '../ui/icons.js';
+import { partSig } from '../asm/asmdoc.js';
 
 export const SAVE_TYPES = [
   { id: '2dcad', label: '2DCAD Part (*.2dcad)', exts: ['.2dcad'], mime: 'application/json', native: true },
@@ -21,11 +22,12 @@ export const SAVE_TYPES = [
 const ASM_SAVE_TYPES = [{ id: '2dasm', label: '2DCAD Assembly (*.2dasm)', exts: ['.2dasm'], mime: 'application/json', native: true }, SAVE_TYPES[1], SAVE_TYPES[2]];
 const typesOf = (app) => (app.doc.isAssembly ? ASM_SAVE_TYPES : SAVE_TYPES);
 const OPEN_TYPES = [
-  { description: 'All 2DCAD files (*.2dcad;*.2dasm;*.step;*.stp;*.dxf)', accept: { 'application/octet-stream': ['.2dcad', '.2dasm', '.step', '.stp', '.dxf'] } },
+  { description: 'All 2DCAD files (*.2dcad;*.2dasm;*.step;*.stp;*.dxf;*.stl)', accept: { 'application/octet-stream': ['.2dcad', '.2dasm', '.step', '.stp', '.dxf', '.stl'] } },
   { description: '2DCAD Part (*.2dcad)', accept: { 'application/json': ['.2dcad'] } },
   { description: '2DCAD Assembly (*.2dasm)', accept: { 'application/json': ['.2dasm'] } },
   { description: 'STEP AP203/AP214/AP242 (*.step;*.stp)', accept: { 'application/step': ['.step', '.stp'] } },
   { description: 'DXF drawing (*.dxf)', accept: { 'image/vnd.dxf': ['.dxf'] } },
+  { description: 'STL mesh (*.stl)', accept: { 'model/stl': ['.stl'] } },
 ];
 export const EXPORT_DEFAULTS = { stlBinary: true, stlUnit: 'Millimeters', stlInfo: true, stlNoTranslate: false, stepSchema: 'AP214', dxfUnit: 'Millimeters' };
 const UNIT_SCALE = { Millimeters: 1, Centimeters: 0.1, Meters: 0.001, Inches: 1 / 25.4, Feet: 1 / 304.8 };
@@ -45,7 +47,7 @@ function storeExportOptions(app) { localStorage.setItem('2dcadcam.export', JSON.
 export async function buildFile(app, type, baseName) {
   if (type.native) await app.ensureBuilt?.(); /* held value changes are built before writing (plan 4.2.3) */ else await app.current?.(); /* what is exported is the part as it is now, not the one before a rebuild still running */
   const o = exportOptions(app); const bodies = app.ctx.bodies.filter((b) => !b.hidden);
-  if (type.native) { const D = app.doc; if (D.isAssembly) await app.partSolidsDone?.(D); if (D.isAssembly && app.asm) await app.asm.writeParts(D); /* the parts edited in the assembly go into their own files first */ const j = D.fileJSON ? D.fileJSON() : D.toJSON(); if (D.withNewVersion) { D.pendingVersions = D.withNewVersion(); j.versions = D.pendingVersions; } if (!D.isAssembly && app.solidsFor) { const S = await app.solidsFor(D, j); if (S) j.solids = S; } /* the finished solids, so opening needs no rebuild (plan 5.1) */ return new Blob([JSON.stringify(j, null, 1)], { type: type.mime }); } // a part file carries its last saved versions
+  if (type.native) { const D = app.doc; if (D.isAssembly) await app.partSolidsDone?.(D); if (D.isAssembly && app.asm) await app.asm.writeParts(D); /* the parts edited in the assembly go into their own files first */ const j = D.fileJSON ? D.fileJSON() : D.toJSON(); if (D.withNewVersion) { D.pendingVersions = D.withNewVersion(); j.versions = D.pendingVersions; } if (!D.isAssembly && app.solidsFor) { const S = await app.solidsFor(D, j); if (S) j.solids = S; } D._builtSig = partSig(j); /* the finished solids, so opening needs no rebuild (plan 5.1) */ return new Blob([JSON.stringify(j, null, 1)], { type: type.mime }); } // a part file carries its last saved versions
   if (!bodies.length) throw new Error('There is no solid body to export.');
   if (type.id === 'step') { const { stepFile } = await import('./stepexact.js'); const r = await stepFile(app, bodies, baseName, o.stepSchema); const blob = new Blob([r.text], { type: type.mime }); if (!r.exact) { blob.note = 'A body has no exact solid, so its cones, spheres and free-form faces were written as small flat facets.'; app.toast?.(blob.note, 6000); } return blob; } /* exact solids (plan 3.1.5) */
   if (type.id === 'stl') return stlBlob(bodies, baseName, o);
@@ -133,7 +135,7 @@ function download(name, blob) { const a = document.createElement('a'); a.href = 
 /** The computer's own Save or Open window comes from a separate program and can open behind the browser: say where to look. */
 const windowNote = (kind) => toast(kind === 'save' ? 'Choose where to save in the Save window. If you cannot see it, it may be behind this window.' : 'Choose the file in the Open window. If you cannot see it, it may be behind this window.', 6000);
 function afterSave(app, type, fileName, handle, serverFile = null) {
-  if (type.native) { if (app.doc.pendingVersions) { app.doc.versions = app.doc.pendingVersions; app.doc.pendingVersions = null; } app.doc.name = fileName.replace(/\.(2dcad|2dasm)$/i, ''); app.doc.fileHandle = handle || null; app.doc.serverFile = serverFile; app.doc.fileName = fileName; app.doc.dirty = false; app.updateStatus(); app.tree.render(); app.autosave(); app.docs?.mark(app.doc); app.docs?.noteRecent(); }
+  if (type.native) { if (app.doc.pendingVersions) { app.doc.versions = app.doc.pendingVersions; app.doc.pendingVersions = null; } app.doc.name = fileName.replace(/\.(2dcad|2dasm)$/i, ''); app.doc.fileHandle = handle || null; app.doc.serverFile = serverFile; app.doc.fileName = fileName; app.doc.dirty = false; app.doc.fileSig = app.doc._builtSig; app.doc._builtSig = undefined; app.updateStatus(); app.tree.render(); app.autosave(); app.docs?.mark(app.doc); app.docs?.noteRecent(); if (serverFile && !app.doc.isAssembly) app.docs?.fileWritten?.(serverFile, app.doc).catch?.(() => {}); }
   toast(type.native ? `Saved ${fileName}` : `Exported ${fileName}`);
 }
 
@@ -150,10 +152,11 @@ export async function saveDoc(app) {
   if (ready) { // linked: straight to the file with no window. Not linked yet: this PC's Save window, once
     const nat = typesOf(app)[0]; const link = app.doc.serverFile;
     try {
-      const text = await (await buildFile(app, nat, app.doc.name)).text();
+      if (link && await fileChanged(link.token, app.doc.fileSig)) { const v = await askChanged(link.name); if (v === 'as') return saveAs(app); if (v !== 'over') return false; }
+      let text = await (await buildFile(app, nat, app.doc.name)).text(); if (link && app.doc.isAssembly) text = await app.asm.placeParts(app.doc, link.token, text);
       if (link) { try { const r = await serverSave(link.token, text); globalThis.cad2dLog?.(`saved ${r.name}${r.path ? ' at ' + r.path : ''}`); afterSave(app, nat, r.name, null, link); return true; } catch (e) { if (!e.gone) throw e; if (!(await fileGone(link.name))) return false; return saveAs(app); } } // Save only ever writes over its own file: when that file is gone, say so, and Save As (with its overwrite question) is the person's choice
       if (await nativeFolderSaves()) return saveAs(app); /* never saved: Save As, as in SOLIDWORKS */
-      const r = await serverSaveAs(app.doc.fileName || `${app.doc.name || 'Part1'}${nat.exts[0]}`, nat.exts[0], text); if (r.cancelled) return false; afterSave(app, nat, r.name, null, { token: r.token, name: r.name }); return true;
+      const r = await serverSaveAs(app.doc.fileName || `${app.doc.name || 'Part1'}${nat.exts[0]}`, nat.exts[0], text); if (r.cancelled) return false; await placeSaved(app, r.token, text); afterSave(app, nat, r.name, null, { token: r.token, name: r.name }); return true;
     } catch (e) { alertBox('Save', `Unable to save ${app.doc.name}: ${e.message}`, 'error'); return false; }
   }
   if (!app.doc.fileHandle && typeof window.showSaveFilePicker !== 'function' && app.docs) { // Safari on an iPad or Mac can never write to a file: Save keeps it on this device, under Home > Recent Documents, with no window. Save As still puts a copy in Files
@@ -167,6 +170,11 @@ export async function saveDoc(app) {
 }
 
 /** Save found its file gone (moved, renamed or deleted): asks before anything else is written. */
+/** An assembly just written to a new place: where its parts are from there is known only now, so it is written once more with that. */
+async function placeSaved(app, token, text, blob = null) { if (!app.doc.isAssembly || !token || !app.asm?.placeParts) return; try { const was = text ?? await blob.text(); const now = await app.asm.placeParts(app.doc, token, was); if (now !== was) await serverSave(token, now); } catch (e) { globalThis.cad2dLog?.(`save ${app.doc.name}: the places of its parts were not written: ${e.message}`); } }
+/** True when a linked file no longer holds what it held when it was last read or written here (`sig`): something else wrote to it. Not known, or not readable just now: false. */
+export async function fileChanged(token, sig) { if (!token || !sig) return false; try { return partSig(JSON.parse((await serverRead(token)).text)) !== sig; } catch { return false; } }
+const askChanged = (name) => dialog({ title: 'Save', icon: 'save', width: 470, body: `<div style="display:flex;gap:10px">${icon('warning', 28)}<div><b>${String(name).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</b> was changed after it was opened here: from an assembly, another window or another device.<br><br><b>Save Over It</b> replaces those changes with what is on the screen. <b>Save As</b> keeps both.</div></div>`, buttons: [{ label: 'Save As...', def: true, value: 'as' }, { label: 'Save Over It', value: 'over' }, { label: 'Cancel', value: null }] });
 async function fileGone(name) {
   return dialog({ title: 'Save', icon: 'save', width: 440, body: `<div style="display:flex;gap:10px">${icon('warning', 28)}<div><b>${esc(name)}</b> is no longer where it was saved (it was moved, renamed or deleted), so Save cannot write to it.<br><br>Click <b>Save As</b> to choose where to keep it.</div></div>`, buttons: [{ label: 'Save As...', def: true, value: true }, { label: 'Cancel', value: false }] }).then((v) => !!v);
 }
@@ -206,7 +214,7 @@ export async function saveAs(app, preferType, preselect, how = {}) {
       windowNote('save'); const r = await serverPick(base, order); if (r.cancelled) return false; const type = typeOfName(app, r.name) || order[0];
       if (type.flow === 'dxf') { const { startDxfExport } = await import('../ui/dxfexport.js'); startDxfExport(app, { save: async (text) => { try { await serverWriteBlob(r.token, new Blob([text], { type: type.mime })); toast(`Exported ${r.name}`); return true; } catch (e) { alertBox('Save As', `Unable to save ${r.name}: ${e.message}`, 'error'); return false; } }, cancel: () => {} }, preselect || []); return true; }
       const blob = await buildFile(app, type, r.name.replace(/\.[^.]+$/, '')); if (type.id === 'stl' && !(await confirmStl(app, blob))) return false;
-      await serverWriteBlob(r.token, blob); afterSave(app, type, r.name, null, type.native ? { token: r.token, name: r.name } : null); return true;
+      await serverWriteBlob(r.token, blob); if (type.native) await placeSaved(app, r.token, null, blob); afterSave(app, type, r.name, null, type.native ? { token: r.token, name: r.name } : null); return true;
     } catch (e) { alertBox('Save As', `Unable to save: ${e.message}`, 'error'); return false; }
   }
   if (hasPicker() || (how.force && typeof window.showSaveFilePicker === 'function')) {
@@ -277,13 +285,13 @@ export async function openDoc(app) {
   if (await nativeFolderSaves()) { // iPad: several files at once, so an assembly can be opened together with its part files; the iPad then remembers where they are
     let r; try { r = await nativeOpenMany(null, true); } catch (e) { alertBox('Open', `Unable to open the file: ${e.message}`, 'error'); return; } if (r.cancelled || !r.files?.length) return;
     const asms = r.files.filter((f) => /\.2dasm$/i.test(f.name)); const parts = r.files.filter((f) => !/\.2dasm$/i.test(f.name));
-    for (const a of asms) for (const p of parts) if (p.token) app.asm?.noteDevLink({ fileName: a.name }, p.name, p.token);
-    for (const f of asms.length ? asms : r.files) { if (f.error) { alertBox('Open', `Unable to open ${f.name || 'the file'}: ${f.error}`, 'error'); continue; } await app.openFile(new File([f.text], f.name), null, f.token ? { token: f.token, name: f.name } : null); }
+    for (const a of asms) for (const p of parts) if (p.token) await app.asm?.noteDevLink({ fileName: a.name, serverFile: a.token ? { token: a.token, name: a.name } : null }, p.name, p.token);
+    for (const f of asms.length ? asms : r.files) { if (f.error) { alertBox('Open', `Unable to open ${f.name || 'the file'}: ${f.error}`, 'error'); continue; } await app.openFile(fileOf(f), null, f.token ? { token: f.token, name: f.name } : null); }
     if (asms.length && parts.length) toast(`${parts.length} part file${parts.length === 1 ? '' : 's'} linked to ${asms.map((a) => a.name).join(', ')}`);
     return;
   }
   if (await serverFilesReady()) { // this PC's own Open window, through the app's server: the document stays linked to its file
-    try { windowNote('open'); const r = await serverOpen(); if (r.cancelled) return; return app.openFile(new File([r.text], r.name), null, r.token ? { token: r.token, name: r.name } : null); } catch (e) { alertBox('Open', `Unable to open the file: ${e.message}`, 'error'); return; }
+    try { windowNote('open'); const r = await serverOpen(); if (r.cancelled) return; return app.openFile(fileOf(r), null, r.token ? { token: r.token, name: r.name } : null); } catch (e) { alertBox('Open', `Unable to open the file: ${e.message}`, 'error'); return; }
   }
   /* a browser built into a desktop app (the Claude pane, Electron) refused a file opened for reading only: ask for reading and writing together, so Save can then write to that same file. The plain chooser gives no link back to the file, so it is only the last resort */
   const embedded = embeddedBrowser();

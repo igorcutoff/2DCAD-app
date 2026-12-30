@@ -5,6 +5,13 @@ import { ASM_TABS, ASM_OTHER_TABS } from './asm.js';
 import { CAM_TAB } from './cam.js';
 import { DRAWING_TAB } from './drawing.js';
 
+const STL_TAB = [ /* used left to right: open, put in place, change, make a solid of it, save */
+  [{ big: 'stlImport' }, { big: 'stlRepair' }],
+  [{ big: 'stlMove' }, { big: 'stlLayFlat' }, { big: 'stlScale' }],
+  [{ big: 'stlPlaneCut' }, { big: 'stlCombine' }, { big: 'stlHollow' }, { big: 'stlSmooth' }, { big: 'stlFewer' }],
+  [{ big: 'stlToSolid' }],
+  [{ big: 'stlExport' }],
+];
 // layout items: {big: id, fly:[ids]} | {col:[{id, fly:[ids]} x3]} | {grid: [[...cols]]}
 export const PART_TABS = {
   Features: [
@@ -28,6 +35,7 @@ export const PART_TABS = {
       { col: [{ id: 'relTangent' }, { id: 'relConcentric' }, { id: 'relEqual' }] }, { col: [{ id: 'relMidpoint' }, { id: 'relSymmetric' }, { id: 'relFix' }] }],
   ],
   CAM: CAM_TAB,
+  STL: STL_TAB,
   Drawing: DRAWING_TAB,
   Evaluate: [[{ big: 'measure' }, { big: 'massProps' }, { big: 'perfEval' }]],
 };
