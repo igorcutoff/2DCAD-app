@@ -29,9 +29,14 @@ input, select { font: inherit; }
 #searchresults .sr { display: flex; align-items: center; gap: 6px; padding: 3px 6px; }
 #searchresults .sr:hover, #searchresults .sr.hl { background: #e5f1fb; }
 #searchresults .sr small { color: #777; margin-left: auto; }
+.coffee-btn { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 28px; padding: 0 10px 0 7px; background: #fff; border: 1px solid #c9cfd8; border-radius: 8px; color: #2b3442; font-size: 12.5px; font-weight: 500; text-decoration: none; white-space: nowrap; cursor: default; } /* Buy me a coffee: top right, and Welcome */
+@media (hover: hover) { .coffee-btn:hover { background: #e5f1fb; border-color: #7ab3e6; } }
+#titlebar .coffee-btn { margin-right: 8px; } .dlg-btns { align-items: center; } .dlg-btns .coffee-btn { margin-right: auto; }
+@media (max-width: 1200px) { #titlebar .coffee-btn { padding: 0 5px; } #titlebar .coffee-btn span { display: none; } } /* only the mug when the bar is short */
+@media (pointer: coarse) { .coffee-btn { height: 36px; } }
 #titleicons { display: flex; flex: none; gap: 8px; margin-left: 10px; }
 @media (max-width: 960px) { /* a tablet held upright: the full screen button must stay on screen */
-  #searchbox, #doctitle, .brand-text { display: none; } #brand { margin-right: 4px; } #menubar .mi { padding: 4px 5px; } #quickbar { margin-left: 2px; } #titleicons { margin-left: auto; position: absolute; right: 6px; top: 0; bottom: 0; align-items: center; background: #fff; }
+  #searchbox, #doctitle, .brand-text, #titlebar .coffee-btn { display: none; } #brand { margin-right: 4px; } #menubar .mi { padding: 4px 5px; } #quickbar { margin-left: 2px; } #titleicons { margin-left: auto; position: absolute; right: 6px; top: 0; bottom: 0; align-items: center; background: #fff; }
 }
 #fullscreen-btn { display: flex; align-items: center; justify-content: center; padding: 3px; border: 1px solid transparent; border-radius: 3px; background: none; cursor: pointer; }
 html.fs-ipad #app { height: calc(100vh - 54px); margin-top: 54px; } /* room for the X button and top bar the iPad draws in full screen */

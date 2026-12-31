@@ -43,6 +43,7 @@ import { computeRegions, regionAt } from './sketch/regions.js';
 import { mirrorEntities, convertEdge, dissolveText } from './sketch/ops.js';
 import { buildCommands, MENUS, sketchPM, installSnapsMenu } from './commands.js';
 import { installAgentLink } from './agent/link.js';
+import { coffeeButton } from './ui/support.js';
 import { faceFeature, csg } from './geom/mesh.js';
 import { massProperties, measureCarefully, carefullyMeasured } from './doc/massprops.js';
 import { Frame, fmt, v2 } from './util/math.js';
@@ -1134,6 +1135,7 @@ export class App {
 
   /** The top-right button: the app fills the whole screen, with the browser's own bars out of the way. Safari still uses the older webkit names. */
   setupFullScreen() {
+    const coffee = coffeeButton(20); if (coffee) document.getElementById('searchbox').before(coffee);
     const box = document.getElementById('titleicons'), root = document.documentElement;
     const mac = window.webkit?.messageHandlers?.cad2dWindow; if (mac) { // the Mac app: the window's own full screen, which Esc does not leave, so Esc stays free for the tools
       const b = document.createElement('button'); b.id = 'fullscreen-btn'; b.type = 'button'; box.appendChild(b); let yes = false;

@@ -28,6 +28,9 @@ export const serverNear = (token, name, rel = null) => post('near', { token, nam
 export const serverSameName = (name) => post('samename', { name });
 /** Shows a linked file in the Files app (iPad), Finder (Mac) or Explorer (Windows). */
 export const serverReveal = (token) => post('reveal', { token });
+/** Windows: the app's window is Edge's, so a link would open there; the launcher opens the maker's page in the user's own browser instead. */
+export const serverHasCoffee = () => (nativeFiles() || !['localhost', '127.0.0.1'].includes(location.hostname) ? Promise.resolve(false) : post('ping').then((j) => !!j.coffee).catch(() => false));
+export const serverCoffee = () => post('coffee');
 export const serverSave = (token, text) => post('save', { token, text });
 export const serverSaveAs = (name, ext, text) => post('saveas', { name, ext, text });
 /** The Save As window with every file type. Nothing is written yet: serverWriteBlob does that once the file is ready. */

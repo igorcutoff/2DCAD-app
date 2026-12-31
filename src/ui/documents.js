@@ -3,6 +3,7 @@
 // recent documents. A browser cannot reopen a file by its path, so a recent document also keeps a copy of itself.
 import { dialog, toast, showMenu } from './widgets.js';
 import { icon } from './icons.js';
+import { coffeeButton } from './support.js';
 import { PartDoc } from '../doc/doc.js';
 import { AssemblyDoc, docFromJSON, partSig } from '../asm/asmdoc.js';
 import { confirmUnsaved, openDoc } from '../io/files.js';
@@ -193,6 +194,7 @@ export class Documents {
       c.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return; clearTimeout(c._t); const x = e.clientX, y = e.clientY; c._t = setTimeout(() => { c._held = true; menu(x, y); }, 550); }); /* a finger held on a tile gives the same menu */
       for (const ev of ['pointerup', 'pointercancel', 'pointermove']) c.addEventListener(ev, (e) => { if (ev === 'pointermove' && Math.hypot(e.movementX || 0, e.movementY || 0) < 3) return; clearTimeout(c._t); });
       grid.appendChild(c); } };
-    fill(); await dialog({ title: 'Welcome - 2DCAD', icon: 'home', width: Math.min(760, innerWidth - 24), middle: true, body, buttons: [{ label: 'Close', value: null, def: true }] });
+    fill(); const shown = dialog({ title: 'Welcome - 2DCAD', icon: 'home', width: Math.min(760, innerWidth - 24), middle: true, body, buttons: [{ label: 'Close', value: null, def: true }] });
+    const coffee = coffeeButton(20); if (coffee) body.closest('.dlg').querySelector('.dlg-btns').prepend(coffee); await shown;
   }
 }

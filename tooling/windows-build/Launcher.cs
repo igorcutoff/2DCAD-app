@@ -243,6 +243,7 @@ static class Launcher
     const int LONG_POLL = 20, STALE = 8, CALL_TIMEOUT = 180, ACK_WAIT = 5;
     static readonly string TOKEN_FILE = Path.Combine(DATA, "agent-token");
     static readonly string ENDPOINT_FILE = Path.Combine(DATA, "agent-endpoint.json");
+    const string COFFEE = "https://buymeacoffee.com/igorcutoff"; // the same as COFFEE_URL in app/src/ui/support.js
     static readonly object AgentLock = new object();
     static readonly List<Dictionary<string, object>> AgentQueue = new List<Dictionary<string, object>>();
     static readonly HashSet<int> AgentPending = new HashSet<int>();
@@ -362,7 +363,7 @@ static class Launcher
 
     static object Api(string what, Dictionary<string, object> q)
     {
-        if (what == "ping") return D("ok", true);
+        if (what == "ping") return D("ok", true, "coffee", true);
         if (what == "engine/info") { var s = Engine.Status(); s["canShare"] = s["installed"]; return s; }
         if (what == "engine/share") return Share.Answer(q); // Help > Native Engine for an iPad...
         if (what == "agent/info") { bool on; lock (AgentLock) on = AgentConnected(); return D("ok", true, "mcp", Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "agent", "2dcad_mcp.py"), "tokenFile", TOKEN_FILE, "port", PORT, "python", "python", "connected", on); }
@@ -390,6 +391,11 @@ static class Launcher
             string path = Linked(Str(q, "token"));
             if (path == null || !File.Exists(path)) throw new GoneException("The file is no longer there");
             Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + Path.GetFullPath(path) + "\"") { UseShellExecute = true });
+            return D("ok", true);
+        }
+        if (what == "coffee") // Buy me a coffee: in the user's own browser, not in a window of 2DCAD's Edge. Only this address, never one from the page.
+        {
+            Process.Start(new ProcessStartInfo(COFFEE) { UseShellExecute = true });
             return D("ok", true);
         }
         if (what == "samename") // every file this app has a link to with this name: one token per file
