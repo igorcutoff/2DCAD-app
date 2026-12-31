@@ -13,6 +13,8 @@ the 2D drawing, and write the G-code to cut it. The same app and the same files 
 has used it, on their own computers. Expect faults, keep copies of your work, and check what matters with another program. Please
 report what goes wrong under **Issues**, with the file if you can share it.
 
+2DCAD is free. If it helps you, you can [buy me a coffee](https://buymeacoffee.com/igorcutoff).
+
 **Not tried yet:**
 
 - the G-code on a real machine;
