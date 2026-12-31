@@ -445,9 +445,10 @@ export class AsmUI {
           const fs = partSig(r.json); const mine = e.json ? partSig(e.json) : null;
           if (!e.json || mine === fs) { if (D.loadPartFile(key, r.json)) changed = true; log('the same as the assembly has it'); } // the same, or nothing here yet
           else if (e.fileSig === fs) { e.unsaved = true; D.noteDisk?.(key, fs); log('the file has not changed since the assembly last read it: the assembly keeps its own, newer copy (Reload from Part File takes the file)'); } // the file has not changed since the assembly last saw it: the assembly's is the newer one, and Save writes it to the file
+          else if (D._kept?.get(key) === fs) log('both changed: asked before, the assembly keeps its own');
           else if (e.fileSig && !e.unsaved) { if (D.loadPartFile(key, r.json)) changed = true; log('the file is newer: taken'); } // only the file changed (the part edited on its own): the assembly takes it
           else if (await this.askNewer(D, key, L.name) === 'file') { if (D.loadPartFile(key, r.json)) changed = true; log('both changed: Use Part File chosen'); } // both differ and it cannot tell which is newer: never thrown away without asking
-          else { e.unsaved = true; e.fileSig = fs; D.noteDisk?.(key, fs); D.dirty = true; changed = true; log("both changed: Keep Assembly's chosen"); }
+          else { e.unsaved = true; (D._kept ||= new Map()).set(key, fs); D.noteDisk?.(key, e.fileSig || 'unknown'); /* the file was not taken: Save asks before it writes over it */ D.dirty = true; changed = true; log("both changed: Keep Assembly's chosen"); }
         }
         else if (r.json || r.gone || !e.json) { if (ask) missing.push(key); else if (!e.json && !e.missing) { e.missing = true; changed = true; } }
         /* otherwise it could not be read just now (a cloud file not on this device yet): the copy read last time stands in */
@@ -521,7 +522,7 @@ export class AsmUI {
   /** The part file and the assembly's copy of the part differ and either could be the newer one (an assembly saved before parts were linked, or both edited). */
   async askNewer(D, key, file) {
     const e = D.parts[key];
-    const v = await dialog({ closeWhen: this.whenClosed(D), title: D.name, icon: 'asmInsert', width: 490, body: `<div style="display:flex;gap:10px">${icon('warning', 28)}<div><b>${esc(e.name)}</b> in <b>${esc(D.name)}</b> is different from its part file <b>${esc(file)}</b>.<br><br><b>Keep Assembly's</b> keeps the part as this assembly has it (Save then writes it to ${esc(file)}).<br><b>Use Part File</b> takes the part as ${esc(file)} has it.</div></div>`, buttons: [{ label: "Keep Assembly's", def: true, value: 'asm' }, { label: 'Use Part File', value: 'file' }] });
+    const v = await dialog({ closeWhen: this.whenClosed(D), title: D.name, icon: 'asmInsert', width: 490, body: `<div style="display:flex;gap:10px">${icon('warning', 28)}<div><b>${esc(e.name)}</b> in <b>${esc(D.name)}</b> is different from its part file <b>${esc(file)}</b>.<br><br><b>Keep Assembly's</b> keeps the part as this assembly has it. ${esc(file)} is left alone: Save asks before it writes to it.<br><b>Use Part File</b> takes the part as ${esc(file)} has it.</div></div>`, buttons: [{ label: "Keep Assembly's", def: true, value: 'asm' }, { label: 'Use Part File', value: 'file' }] });
     return v === 'file' ? 'file' : 'asm';
   }
   /** Where each part file of an assembly is on this device (links are this device's own: another device saving the assembly replaces them in the file). */

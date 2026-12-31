@@ -10,11 +10,14 @@ using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("2DCAD Setup")]
+[assembly: AssemblyDescription("Installs 2DCAD, a CAD/CAM app, for this Windows user")]
 [assembly: AssemblyProduct("2DCAD")]
 [assembly: AssemblyVersion("1.0.0.0")]
 
@@ -71,16 +74,44 @@ static class Setup
         }
     }
 
+    // A Start menu or desktop shortcut, made with Windows' own shell link (shobjidl_core.h; the methods are in its order).
+    [ComImport, Guid("00021401-0000-0000-C000-000000000046")] class ShellLink { }
+    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")]
+    interface IShellLinkW
+    {
+        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder file, int max, IntPtr data, uint flags);
+        void GetIDList(out IntPtr list);
+        void SetIDList(IntPtr list);
+        void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder text, int max);
+        void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string text);
+        void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder dir, int max);
+        void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string dir);
+        void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder args, int max);
+        void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string args);
+        void GetHotkey(out short key);
+        void SetHotkey(short key);
+        void GetShowCmd(out int show);
+        void SetShowCmd(int show);
+        void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder file, int max, out int index);
+        void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string file, int index);
+        void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string path, uint reserved);
+        void Resolve(IntPtr window, uint flags);
+        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string file);
+    }
+
     static void Shortcut(string lnk, string exe)
     {
-        var t = Type.GetTypeFromProgID("WScript.Shell"); object sh = Activator.CreateInstance(t);
-        object s = t.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, sh, new object[] { lnk });
-        var st = s.GetType();
-        st.InvokeMember("TargetPath", BindingFlags.SetProperty, null, s, new object[] { exe });
-        st.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, s, new object[] { Path.GetDirectoryName(exe) });
-        st.InvokeMember("IconLocation", BindingFlags.SetProperty, null, s, new object[] { Path.Combine(Path.GetDirectoryName(exe), NAME + ".ico") + ",0" });
-        st.InvokeMember("Description", BindingFlags.SetProperty, null, s, new object[] { "2DCAD part modeler and CAM" });
-        st.InvokeMember("Save", BindingFlags.InvokeMethod, null, s, null);
+        object o = new ShellLink();
+        try
+        {
+            var s = (IShellLinkW)o;
+            s.SetPath(exe);
+            s.SetWorkingDirectory(Path.GetDirectoryName(exe));
+            s.SetIconLocation(Path.Combine(Path.GetDirectoryName(exe), NAME + ".ico"), 0);
+            s.SetDescription("2DCAD part modeler and CAM");
+            ((System.Runtime.InteropServices.ComTypes.IPersistFile)o).Save(lnk, true);
+        }
+        finally { Marshal.FinalReleaseComObject(o); }
     }
 
     static long FolderKB(string dir)

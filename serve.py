@@ -278,9 +278,10 @@ class EngineShare:
             with self.lock: self._start()
             threading.Thread(target=self._watch, daemon=True).start()
         key = ''
-        if self.running():
-            with open(self.KEY, encoding='utf-8') as f: key = f.read().strip()
-        return {'ok': True, 'on': self.on, 'running': self.running(), 'address': self.address, 'port': self.PORT, 'key': key, 'error': self.error}
+        with self.lock:  # not halfway through a start, when the reason it is not running is not known yet
+            if self.running():
+                with open(self.KEY, encoding='utf-8') as f: key = f.read().strip()
+            return {'ok': True, 'on': self.on, 'running': self.running(), 'address': self.address, 'port': self.PORT, 'key': key, 'error': self.error}
 
 
 SHARE = EngineShare()

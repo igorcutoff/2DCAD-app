@@ -80,8 +80,19 @@ for ($i = 0; $i -lt $sizes.Count; $i++) {
 foreach ($p in $pngs) { $w.Write($p) }
 $w.Close()
 
+# what Properties > Details shows for both programs: who it is from, its version, the licence
+$fv = '1.0.0.0'
+$m = [regex]::Match($appVersion, '^(\d+)\.(\d+)\.(\d+)([a-z]?)$')
+if ($m.Success) { $letter = 0; if ($m.Groups[4].Value) { $letter = [int][char]$m.Groups[4].Value - 96 }; $fv = "$($m.Groups[1].Value).$([int]$m.Groups[2].Value).$([int]$m.Groups[3].Value).$letter" }
+@"
+[assembly: System.Reflection.AssemblyCompany("2DCAD")]
+[assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 igorcutoff. MIT licence. github.com/igorcutoff/2DCAD-app")]
+[assembly: System.Reflection.AssemblyFileVersion("$fv")]
+[assembly: System.Reflection.AssemblyInformationalVersion("$version")]
+"@ | Out-File -Encoding utf8 (Join-Path $work 'Details.cs')
+
 $refs = '/r:System.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll', '/r:System.Web.Extensions.dll', '/r:System.Management.dll', "/r:$fw\System.IO.Compression.dll", "/r:$fw\System.IO.Compression.FileSystem.dll"
-& $csc /nologo /target:winexe /optimize+ /platform:anycpu "/win32icon:$ico" $refs "/out:$stage\2DCAD.exe" (Join-Path $here 'Launcher.cs') (Join-Path $work 'RuntimeInfo.cs')
+& $csc /nologo /target:winexe /optimize+ /platform:anycpu "/win32icon:$ico" $refs "/out:$stage\2DCAD.exe" (Join-Path $here 'Launcher.cs') (Join-Path $work 'RuntimeInfo.cs') (Join-Path $work 'Details.cs')
 if ($LASTEXITCODE) { throw 'Launcher did not compile' }
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -89,6 +100,6 @@ $zip = Join-Path $work 'payload.zip'
 [System.IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
 
 $setup = Join-Path $outDir '2DCAD.exe'
-& $csc /nologo /target:winexe /optimize+ /platform:anycpu "/win32icon:$ico" $refs "/resource:$zip,payload.zip" "/out:$setup" (Join-Path $here 'Setup.cs') (Join-Path $work 'BuildInfo.cs')
+& $csc /nologo /target:winexe /optimize+ /platform:anycpu "/win32icon:$ico" $refs "/resource:$zip,payload.zip" "/out:$setup" (Join-Path $here 'Setup.cs') (Join-Path $work 'BuildInfo.cs') (Join-Path $work 'Details.cs')
 if ($LASTEXITCODE) { throw 'Setup did not compile' }
 "Built $setup  ($([math]::Round((Get-Item $setup).Length / 1MB, 1)) MB, version $version)"

@@ -17,6 +17,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("2DCAD")]
+[assembly: System.Reflection.AssemblyDescription("2DCAD, a CAD/CAM app: sketches, 3D parts, assemblies, drawings and G-code")]
 [assembly: System.Reflection.AssemblyProduct("2DCAD")]
 [assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
 
@@ -695,30 +696,41 @@ static class Launcher
             catch { }
         }
         try { SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); } catch { }
-        // The native engine's downloaded runtime (about 400 MB; the person's files are not there). Tried for a few seconds
-        // (a file can be held for a moment, by a virus scan for one); if it is still there, it is removed with the program's
-        // folder just after this closes. Why it could not be removed here is written to uninstall-log.txt in the data folder.
-        string runtime = Path.Combine(DATA, "runtime"), why = null;
-        for (int i = 0; i < 10 && Directory.Exists(runtime); i++)
-        {
-            try { Directory.Delete(runtime, true); why = null; }
-            catch (Exception e) { why = e.GetType().Name + ": " + e.Message; Thread.Sleep(500); }
-        }
-        if (why != null) try { File.AppendAllText(Path.Combine(DATA, "uninstall-log.txt"), DateTime.Now.ToString("s") + " runtime folder not removed at once: " + why + Environment.NewLine); } catch { }
-        MessageBox.Show("2DCAD has been removed.", APP + " Uninstall", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        // This program is inside the folder, so the folder is removed just after it closes (and the runtime, if it was left).
-        string dir = exeDir.TrimEnd('\\'), later = "";
+        // The native engine's downloaded runtime (about 400 MB) and the program's own folder; the person's files are in neither.
+        // This program runs from that folder: Windows does not delete a running program but does move it, so it goes to the
+        // Temp folder first and nothing has to be started to clean up afterwards.
+        try { Environment.CurrentDirectory = Path.GetTempPath(); } catch { } // a folder a program works in cannot be removed
+        string left = "", runtime = Path.Combine(DATA, "runtime"), dir = exeDir.TrimEnd('\\');
+        if (!RemoveFolder(runtime)) left += "\n" + runtime;
         if (Path.GetFileName(dir).Equals(APP, StringComparison.OrdinalIgnoreCase) || Path.GetFileName(dir).Equals(NAME, StringComparison.OrdinalIgnoreCase))
-            later += " & rmdir /s /q \"" + dir + "\"";
-        if (Directory.Exists(runtime)) later += " & rmdir /s /q \"" + runtime + "\"";
-        if (later != "")
         {
-            var psi = new ProcessStartInfo("cmd.exe", "/c ping -n 3 127.0.0.1 >nul" + later);
-            psi.CreateNoWindow = true; psi.UseShellExecute = false; psi.WorkingDirectory = Path.GetTempPath();
-            Process.Start(psi);
+            try
+            {
+                string old = Path.Combine(Path.GetTempPath(), "2DCAD-removed.old");
+                try { File.Delete(old); } catch { }
+                if (File.Exists(old)) old = Path.Combine(Path.GetTempPath(), "2DCAD-removed-" + Process.GetCurrentProcess().Id + ".old");
+                File.Move(Application.ExecutablePath, old);
+            }
+            catch (Exception e) { UninstallLog("the program was not moved: " + e.Message); }
+            if (!RemoveFolder(dir)) left += "\n" + dir;
         }
+        MessageBox.Show("2DCAD has been removed." + (left == "" ? "" : "\n\nThis could not be deleted. You can delete it yourself:" + left), APP + " Uninstall", MessageBoxButtons.OK, MessageBoxIcon.Information);
         return 0;
     }
+
+    // Tried for a few seconds: a file can be held for a moment, by a virus scan for one.
+    static bool RemoveFolder(string folder)
+    {
+        string why = null;
+        for (int i = 0; i < 10 && Directory.Exists(folder); i++)
+        {
+            try { Directory.Delete(folder, true); why = null; }
+            catch (Exception e) { why = e.GetType().Name + ": " + e.Message; Thread.Sleep(500); }
+        }
+        if (!Directory.Exists(folder)) return true;
+        UninstallLog(folder + " not removed: " + why); return false;
+    }
+    static void UninstallLog(string line) { try { File.AppendAllText(Path.Combine(DATA, "uninstall-log.txt"), DateTime.Now.ToString("s") + " " + line + Environment.NewLine); } catch { } }
 
     // ================= native engine (performance plan 6.1) =================
     // As in the Mac app: the engine's code (server.py, kernel_native.py) is in the "engine" folder beside this program; its
